@@ -1,0 +1,4867 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MegaPlan — Générateur de planning de révision</title>
+  <style>
+/* --- Refonte éditoriale ouverte inspirée Gemini & Gamma + scroll dynamique --- */
+:root {
+  --scroll-progress: 0;
+  --ambiant-hue-shift: 0deg;
+  --ambiant-glow: 0.14;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body.megaplan-editorial {
+  position: relative;
+  overflow-x: clip;
+  background-color: #090608;
+  transition: background-color 0.45s ease;
+}
+
+/* Couches d'arrière-plan vivantes (visuels + mouvement fluide au scroll) */
+.mp-backdrop-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  filter: hue-rotate(var(--ambiant-hue-shift));
+  transition: filter 0.35s ease;
+}
+
+.mp-backdrop-photo {
+  position: absolute;
+  inset: -6%;
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(225, 29, 72, calc(var(--ambiant-glow) + 0.08)), transparent 48%),
+    radial-gradient(circle at 82% 18%, rgba(251, 113, 133, calc(var(--ambiant-glow) * 0.75)), transparent 52%),
+    radial-gradient(circle at 50% 85%, rgba(159, 18, 57, calc(var(--ambiant-glow) + 0.05)), transparent 58%),
+    url("https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1920&q=75");
+  background-size: cover, cover, cover, cover;
+  background-position: center;
+  opacity: 0.16;
+  transform: translate3d(0, calc(var(--scroll-progress) * -48px), 0) scale(calc(1.03 + var(--scroll-progress) * 0.05));
+  transition: transform 0.18s ease-out, opacity 0.4s ease;
+}
+
+.mp-backdrop-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at 50% 35%, #000 35%, transparent 82%);
+  transform: translate3d(0, calc(var(--scroll-progress) * -24px), 0);
+}
+
+@keyframes mpDeriveOrbe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(28px, -22px, 0) scale(1.08);
+  }
+}
+
+.mp-orbe-anim {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(72px);
+  animation: mpDeriveOrbe 11s ease-in-out infinite;
+}
+
+.mp-orbe-1 {
+  width: 360px;
+  height: 360px;
+  top: 8%;
+  left: -6%;
+  background: rgba(225, 29, 72, 0.2);
+}
+
+.mp-orbe-2 {
+  width: 420px;
+  height: 420px;
+  top: 42%;
+  right: -8%;
+  background: rgba(251, 113, 133, 0.13);
+  animation-delay: -4s;
+}
+
+/* Tout au-dessus de la scène d'arrière-plan */
+body.megaplan-editorial > :not(.mp-backdrop-stage):not(.btn-remonter-haut) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Ouverture de l'espace & respiration (moins de boîtes fermées) */
+body.megaplan-editorial .container,
+body.megaplan-editorial main,
+body.megaplan-editorial .wrapper {
+  max-width: min(1240px, 94vw);
+}
+
+body.megaplan-editorial .carte,
+body.megaplan-editorial .card,
+body.megaplan-editorial section.bloc-ouvert {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* Marque MegaPlan cliquable vers l'accueil + position dynamique au scroll */
+.mp-marque-accueil {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), letter-spacing 0.25s ease, color 0.2s ease;
+}
+
+.mp-marque-accueil:hover {
+  transform: translateX(2px);
+  color: var(--accent-soft);
+}
+
+.mp-titre-dynamique.est-defile {
+  transform: translateX(14px) scale(0.97);
+  letter-spacing: -0.01em;
+}
+
+/* Mini-démonstrateurs en boucle sur les fonctionnalités */
+.mp-boucles-fonctionnalites {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 28px;
+  margin: 28px 0 36px;
+  align-items: stretch;
+}
+
+.mp-carte-boucle {
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+  border: 1px solid rgba(251, 113, 133, 0.2);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mp-ecran-boucle {
+  position: relative;
+  height: 112px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(12, 8, 10, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+@keyframes mpBarrePulse {
+  0% { width: 18%; opacity: 0.65; }
+  50% { width: 92%; opacity: 1; }
+  100% { width: 18%; opacity: 0.65; }
+}
+
+@keyframes mpSlotGlisse {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-4px); opacity: 1; }
+}
+
+.mp-anim-ligne {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+  animation: mpBarrePulse 3.6s ease-in-out infinite;
+}
+
+.mp-anim-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mp-anim-chip {
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(251, 113, 133, 0.14);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  color: var(--text-main);
+  animation: mpSlotGlisse 2.8s ease-in-out infinite;
+}
+
+.mp-anim-chip:nth-child(2) {
+  animation-delay: 0.45s;
+}
+
+.mp-anim-chip:nth-child(3) {
+  animation-delay: 0.9s;
+}
+
+.mp-carte-boucle h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.mp-carte-boucle p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Barre & modale de connexion Google / Apple avec choix du compte */
+.mp-barre-auth {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mp-btn-oauth {
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.mp-badge-utilisateur {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgba(225, 29, 72, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  color: var(--text-main);
+}
+
+.mp-modale-auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(5, 3, 5, 0.74);
+  backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mp-modale-auth-backdrop.ouverte {
+  display: flex;
+}
+
+.mp-modale-auth {
+  width: 100%;
+  max-width: 430px;
+  border-radius: 20px;
+  background: #140c10;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  padding: 22px;
+  color: var(--text-main);
+}
+
+.mp-liste-comptes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.mp-item-compte {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-main);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.mp-item-compte:hover,
+.mp-item-compte.selectionne {
+  border-color: var(--accent-soft);
+  background: rgba(225, 29, 72, 0.15);
+}
+
+.mp-compte-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-compte-email {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.mp-actions-modale {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+:root {
+  --bg-page: #0c0709;
+  --bg-card: rgba(24, 14, 17, 0.92);
+  --bg-input: rgba(14, 8, 10, 0.94);
+  --bg-pause: rgba(225, 29, 72, 0.1);
+  --bg-badge: rgba(225, 29, 72, 0.16);
+  --text-main: #fdf2f4;
+  --text-muted: #b89ea3;
+  --border-color: rgba(244, 63, 94, 0.22);
+  --accent: #e11d48;
+  --accent-secondary: #9f1239;
+  --accent-hover: #be123c;
+  --title-color: #fb7185;
+  --glow-1: rgba(225, 29, 72, 0.22);
+  --glow-2: rgba(159, 18, 57, 0.18);
+  --shadow-card: 0 20px 45px -18px rgba(0, 0, 0, 0.72);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg-page: #fdf8f9;
+    --bg-card: rgba(255, 255, 255, 0.94);
+    --bg-input: #f8eff1;
+    --bg-pause: rgba(225, 29, 72, 0.08);
+    --bg-badge: rgba(225, 29, 72, 0.1);
+    --text-main: #1f1215;
+    --text-muted: #6b4c52;
+    --border-color: rgba(159, 18, 57, 0.16);
+    --accent: #e11d48;
+    --accent-secondary: #be123c;
+    --accent-hover: #9f1239;
+    --title-color: #be123c;
+    --glow-1: rgba(225, 29, 72, 0.12);
+    --glow-2: rgba(159, 18, 57, 0.08);
+    --shadow-card: 0 14px 30px -16px rgba(136, 19, 55, 0.14);
+  }
+}
+
+html[data-theme="dark"] {
+  --bg-page: #0c0709;
+  --bg-card: rgba(24, 14, 17, 0.92);
+  --bg-input: rgba(14, 8, 10, 0.94);
+  --bg-pause: rgba(225, 29, 72, 0.1);
+  --bg-badge: rgba(225, 29, 72, 0.16);
+  --text-main: #fdf2f4;
+  --text-muted: #b89ea3;
+  --border-color: rgba(244, 63, 94, 0.22);
+  --accent: #e11d48;
+  --accent-secondary: #9f1239;
+  --accent-hover: #be123c;
+  --title-color: #fb7185;
+  --glow-1: rgba(225, 29, 72, 0.22);
+  --glow-2: rgba(159, 18, 57, 0.18);
+  --shadow-card: 0 20px 45px -18px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="light"] {
+  --bg-page: #fdf8f9;
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-input: #f8eff1;
+  --bg-pause: rgba(225, 29, 72, 0.08);
+  --bg-badge: rgba(225, 29, 72, 0.1);
+  --text-main: #1f1215;
+  --text-muted: #6b4c52;
+  --border-color: rgba(159, 18, 57, 0.16);
+  --accent: #e11d48;
+  --accent-secondary: #be123c;
+  --accent-hover: #9f1239;
+  --title-color: #be123c;
+  --glow-1: rgba(225, 29, 72, 0.12);
+  --glow-2: rgba(159, 18, 57, 0.08);
+  --shadow-card: 0 14px 30px -16px rgba(136, 19, 55, 0.14);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.55;
+  padding: 20px 16px 72px;
+  overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.fond-ambiant {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.orbe {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(95px);
+  animation: flottementLent 12s ease-in-out infinite alternate;
+}
+
+.orbe-1 {
+  width: 420px;
+  height: 420px;
+  top: -120px;
+  left: -100px;
+  background: var(--glow-1);
+}
+
+.orbe-2 {
+  width: 380px;
+  height: 380px;
+  bottom: -100px;
+  right: -90px;
+  background: var(--glow-2);
+  animation-delay: -6s;
+}
+
+@keyframes flottementLent {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(28px, 22px) scale(1.08); }
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background-color: var(--bg-card);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 32px;
+  position: sticky;
+  top: 14px;
+  z-index: 60;
+}
+
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
+}
+
+.dot-accent {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fb7185, #e11d48);
+  box-shadow: 0 0 12px rgba(225, 29, 72, 0.8);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nav-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: 9px;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.nav-link:hover {
+  color: var(--text-main);
+  background-color: var(--bg-input);
+}
+
+.btn-connexion {
+  margin-top: 0;
+  padding: 8px 15px;
+  font-size: 0.88rem;
+}
+
+.hero-gamma {
+  text-align: center;
+  padding: 54px 26px 40px;
+  margin-bottom: 44px;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(225, 29, 72, 0.16), transparent 60%),
+    var(--bg-card);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+  animation: entreeHero 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes entreeHero {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.badge-hero {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--title-color);
+  background-color: var(--bg-badge);
+  padding: 5px 14px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(251, 113, 133, 0.25);
+}
+
+.hero-gamma h1 {
+  font-size: clamp(1.85rem, 4.4vw, 2.75rem);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  max-width: 720px;
+  margin: 0 auto 16px;
+}
+
+.hero-sous-titre {
+  max-width: 620px;
+  margin: 0 auto 28px;
+  color: var(--text-muted);
+  font-size: 1.02rem;
+}
+
+.hero-cta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 36px;
+}
+
+.bouton-primaire-lien {
+  display: inline-block;
+  text-decoration: none;
+  background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+  color: #ffffff;
+  font-weight: 700;
+  padding: 12px 22px;
+  border-radius: 11px;
+  font-size: 0.95rem;
+  box-shadow: 0 10px 24px -8px rgba(225, 29, 72, 0.55);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.bouton-primaire-lien:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.hero-cta button {
+  margin-top: 0;
+  padding: 12px 20px;
+  border-radius: 11px;
+}
+
+.hero-apercu-cartes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  text-align: left;
+}
+
+.mini-carte {
+  padding: 16px;
+  border-radius: 14px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.mini-carte:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    520px circle at var(--curseur-x, 50%) var(--curseur-y, 20%),
+    rgba(251, 113, 133, 0.14),
+    rgba(225, 29, 72, 0.06) 35%,
+    transparent 70%
+  );
+  transition: background 0.08s ease-out;
+}
+
+.hero-gamma,
+.card,
+.mini-carte,
+.navbar {
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-gamma::after,
+.card::after,
+.mini-carte::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(
+    340px circle at var(--carte-x, 50%) var(--carte-y, 50%),
+    rgba(251, 113, 133, 0.16),
+    transparent 65%
+  );
+}
+
+.hero-gamma:hover::after,
+.card:hover::after,
+.mini-carte:hover::after {
+  opacity: 1;
+}
+
+.mini-carte:hover {
+  transform: translateY(-4px) scale(1.015);
+  border-color: rgba(251, 113, 133, 0.55);
+  box-shadow: 0 14px 28px -12px rgba(225, 29, 72, 0.35);
+}
+
+.mini-carte strong {
+  font-size: 0.94rem;
+  color: var(--title-color);
+}
+
+.mini-carte span {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.main-grid {
+  --scroll-progress: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: calc(90% + (10% * var(--scroll-progress)));
+  max-width: 100%;
+  margin: 0 auto;
+  transition: width 0.16s ease-out;
+}
+
+.card {
+  background-color: var(--bg-card);
+  backdrop-filter: blur(14px);
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.22s ease-out, border-color 0.2s ease;
+}
+
+.scroll-reveal {
+  opacity: 1;
+  transform: translateY(calc(14px * (1 - var(--carte-visible, 1)))) scale(calc(0.96 + (0.04 * var(--carte-visible, 1))));
+  transform-origin: center top;
+  will-change: transform;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.card-header h2 {
+  font-size: 1.16rem;
+  letter-spacing: -0.01em;
+}
+
+.card-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--title-color);
+  background-color: var(--bg-badge);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+form,
+.champ-groupe {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+form {
+  gap: 13px;
+}
+
+.ligne-double,
+.grille-parametres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 12px;
+}
+
+label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+input,
+select,
+textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  font-size: 0.94rem;
+  font-family: inherit;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.input-fichier-theme {
+  padding: 8px 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.input-fichier-theme::file-selector-button,
+.input-fichier-theme::-webkit-file-upload-button {
+  margin-right: 12px;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.88rem;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -8px rgba(225, 29, 72, 0.55);
+  transition: transform 0.14s ease, filter 0.18s ease;
+}
+
+.input-fichier-theme::file-selector-button:hover,
+.input-fichier-theme::-webkit-file-upload-button:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22);
+}
+
+textarea {
+  width: 100%;
+  max-width: 100%;
+  min-height: 95px;
+  max-height: 260px;
+  resize: vertical;
+}
+
+.info-recherche,
+.texte-secondaire,
+.statut-texte {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+button {
+  margin-top: 6px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.18s ease;
+}
+
+button:hover {
+  filter: brightness(1.08);
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+.bouton-secondaire {
+  margin-top: 0;
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+}
+
+.bouton-secondaire:hover {
+  border-color: var(--accent);
+  filter: none;
+}
+
+.bouton-compact {
+  padding: 6px 11px;
+  font-size: 0.82rem;
+}
+
+.apercu-photo {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: 12px;
+  background-color: var(--bg-input);
+}
+
+.apercu-photo img {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  display: block;
+  margin-bottom: 8px;
+  cursor: zoom-in;
+}
+
+.indice-zoom {
+  font-size: 0.8rem;
+  margin-bottom: 10px;
+}
+
+.actions-photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.actions-photo button {
+  margin-top: 0;
+}
+
+.resume-analyse {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-size: 0.87rem;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.liste-matieres {
+  margin-top: 14px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item-matiere {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  background-color: var(--bg-input);
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+}
+
+.btn-supprimer {
+  margin-top: 0;
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  background: #9f1239;
+}
+
+.btn-supprimer:hover {
+  background: #881337;
+}
+
+.case-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  cursor: pointer;
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.case-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.entete-resultat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.entete-resultat h2 {
+  margin-bottom: 0;
+  font-size: 1.15rem;
+}
+
+.groupe-actions-resultat {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.groupe-actions-resultat select,
+.groupe-actions-resultat button {
+  margin-top: 0;
+  padding: 8px 12px;
+}
+
+.jour-bloc {
+  margin-bottom: 18px;
+}
+
+.jour-bloc h3 {
+  color: var(--title-color);
+  margin-bottom: 8px;
+  font-size: 1.05rem;
+}
+
+.creneau {
+  padding: 9px 12px;
+  border-left: 3px solid var(--accent);
+  background-color: var(--bg-input);
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+
+.creneau.pause {
+  border-left-color: var(--text-muted);
+  background-color: var(--bg-pause);
+  font-style: italic;
+}
+
+.creneau.pause-longue {
+  border-left-color: var(--title-color);
+  background-color: var(--bg-pause);
+  font-weight: 700;
+}
+
+.creneau.occupe {
+  border-left-color: #f59e0b;
+  background-color: rgba(245, 158, 11, 0.12);
+}
+
+.creneau.depassement {
+  border-left-color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.16);
+}
+
+.conseil-bloc {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.overlay-modale {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(10, 4, 6, 0.84);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.fenetre-modale {
+  width: 100%;
+  max-width: 440px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.68);
+}
+
+.entete-modale {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.entete-modale h2 {
+  font-size: 1.15rem;
+}
+
+.corps-modale {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.alerte-telechargement {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: rgba(225, 29, 72, 0.15);
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.sso-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-sso {
+  margin-top: 0;
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  text-align: center;
+}
+
+.btn-sso:hover {
+  border-color: var(--accent);
+  filter: none;
+}
+
+.separateur-texte {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  margin: 4px 0;
+}
+
+.separateur-texte::before,
+.separateur-texte::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.separateur-texte span {
+  padding: 0 10px;
+}
+
+.statut-session {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  font-size: 0.86rem;
+}
+
+.separateur-modale {
+  height: 1px;
+  background-color: var(--border-color);
+  margin: 4px 0;
+}
+
+.actions-modale {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.actions-modale button {
+  margin-top: 0;
+}
+
+.contenu-zoom {
+  position: relative;
+  max-width: 95vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.contenu-zoom img {
+  max-width: 92vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.btn-fermer-zoom {
+  margin-top: 0;
+  padding: 8px 14px;
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.btn-fermer-zoom:hover {
+  background: #be123c;
+}
+
+.cache {
+  display: none !important;
+}
+.barre-rythme-wrapper {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+}
+
+.barre-rythme-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.barre-rythme-piste {
+  display: flex;
+  height: 12px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.05);
+  gap: 2px;
+}
+
+.segment-rythme {
+  height: 100%;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.segment-rythme.travail {
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+}
+
+.segment-rythme.pause {
+  background: rgba(251, 113, 133, 0.35);
+}
+
+.segment-rythme.occupe {
+  background: #f59e0b;
+}
+
+.puces-rapides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.puce-matiere {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  font-size: 0.82rem;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.puce-matiere:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.puce-ajust {
+  margin-top: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+.creneau {
+  cursor: pointer;
+  transition: opacity 0.25s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.creneau:hover {
+  transform: translateX(3px);
+}
+
+.creneau.bloc-termine {
+  opacity: 0.48;
+  border-left-color: #22c55e;
+  text-decoration: line-through;
+  text-decoration-color: rgba(251, 113, 133, 0.55);
+}
+
+.progression-focus {
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.bouton-principal,
+.bouton-secondaire,
+.bouton-nav {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background-color 0.2s ease;
+  will-change: transform;
+}
+
+.orbe {
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.modale,
+.resultat-planning,
+.barre-rythme-wrapper {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.resume-chiffres-animes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tuile-stat-animee {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  backdrop-filter: blur(8px);
+}
+
+.tuile-stat-animee .valeur-stat {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent-soft);
+  line-height: 1.2;
+}
+
+.tuile-stat-animee .label-stat {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.navbar,
+.card,
+.hero-gamma {
+  backdrop-filter: blur(12px);
+}
+.barre-lecture-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0%;
+  height: 3px;
+  z-index: 9999;
+  pointer-events: none;
+  background: linear-gradient(90deg, #be123c, #e11d48, #fb7185);
+  box-shadow: 0 0 12px rgba(251, 113, 133, 0.55);
+  transition: width 0.12s ease-out;
+}
+
+.bouton-principal,
+.bouton-secondaire,
+.bouton-nav {
+  position: relative;
+  overflow: hidden;
+}
+
+.onde-clic {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.45) 0%, rgba(251, 113, 133, 0.25) 55%, transparent 75%);
+  animation: ondeExpansion 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ondeExpansion {
+  to {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+.puce-type-btn {
+  margin-top: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+@keyframes entreeCascadeCreneau {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.creneau.entree-cascade {
+  opacity: 0;
+  animation: entreeCascadeCreneau 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.badge-celebration-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #86efac;
+  background-color: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+  animation: popCelebration 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes popCelebration {
+  0% {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.valeur-stat,
+.barre-rythme-entete,
+.progression-focus,
+.creneau {
+  font-variant-numeric: tabular-nums;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent-soft);
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.16), 0 8px 20px -10px rgba(225, 29, 72, 0.45);
+}
+
+.card:focus-within {
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0.032;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.65) 0.55px, transparent 0.55px);
+  background-size: 3px 3px;
+}
+.controles-apercu-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 6px;
+}
+
+.controles-apercu-pdf .bouton-secondaire {
+  margin-top: 0;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.apercu-pdf-zone {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center center;
+}
+
+.etat-vide-guide {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(251, 113, 133, 0.35);
+  background-color: rgba(255, 255, 255, 0.02);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.etat-vide-guide p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.etat-vide-guide .bouton-secondaire {
+  margin-top: 0;
+}
+.barre-actions-matieres {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.barre-actions-matieres .bouton-secondaire {
+  margin-top: 0;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+}
+
+.temoin-sauvegarde {
+  font-size: 0.78rem;
+  color: var(--accent-soft);
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.temoin-sauvegarde.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+@keyframes pulsationRythme {
+  0% {
+    box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(251, 113, 133, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 113, 133, 0);
+  }
+}
+
+.barre-rythme-wrapper.pulsation-active {
+  animation: pulsationRythme 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.puce-type-btn {
+  border-color: rgba(251, 113, 133, 0.38);
+  color: var(--accent-soft);
+}
+
+.puce-type-btn:hover {
+  background-color: rgba(225, 29, 72, 0.16);
+  border-color: var(--accent-soft);
+}
+.progression-focus-droite {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-reset-focus {
+  margin-top: 0;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+  border-radius: 999px;
+}
+.raccourci-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 8px;
+  text-align: right;
+  opacity: 0.8;
+}
+
+.raccourci-hint kbd {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-family: inherit;
+}
+.btn-remonter-haut {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 999;
+  margin-top: 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.25s ease;
+  box-shadow: 0 10px 24px -10px rgba(225, 29, 72, 0.5);
+}
+
+.btn-remonter-haut.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.resume-duree-totale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+}
+
+.resume-duree-totale strong {
+  color: var(--accent-soft);
+}
+.barre-rythme-segment {
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.barre-rythme-segment:hover {
+  filter: brightness(1.18);
+}
+
+.creneau.surbrillance-rythme {
+  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.55), 0 10px 24px -10px rgba(225, 29, 72, 0.45);
+  border-color: var(--accent-soft);
+}
+
+.creneau.attenuer-rythme {
+  opacity: 0.42;
+}
+.element-matiere-halo {
+  position: relative;
+  overflow: hidden;
+  --halo-x: 50%;
+  --halo-y: 50%;
+  transition: border-color 0.22s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.element-matiere-halo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--halo-x) var(--halo-y),
+    rgba(251, 113, 133, 0.14),
+    rgba(225, 29, 72, 0.05) 45%,
+    transparent 75%
+  );
+  transition: opacity 0.24s ease;
+}
+
+.element-matiere-halo:hover::before {
+  opacity: 1;
+}
+
+.element-matiere-halo:hover {
+  border-color: rgba(251, 113, 133, 0.42);
+}
+.barre-filtre-creneaux {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.barre-filtre-creneaux .bouton-secondaire {
+  margin-top: 0;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+}
+
+.barre-filtre-creneaux .bouton-secondaire.filtre-actif {
+  background-color: rgba(225, 29, 72, 0.22);
+  border-color: var(--accent-soft);
+  color: var(--text-main);
+  box-shadow: 0 0 14px rgba(251, 113, 133, 0.22);
+}
+
+.creneau.masque-par-filtre {
+  display: none;
+}
+.bouton-principal {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.25s ease,
+              filter 0.2s ease,
+              background-color 0.2s ease;
+  will-change: transform;
+}
+
+.bouton-principal:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.bouton-principal:active,
+.bouton-principal.appui-elastique {
+  transform: scale(0.965) translateY(1px);
+  transition-duration: 0.1s;
+}
+.badge-charge-journee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.badge-charge-journee.charge-leger {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  background-color: rgba(56, 189, 248, 0.1);
+}
+
+.badge-charge-journee.charge-equilibre {
+  border-color: rgba(251, 113, 133, 0.45);
+  color: var(--accent-soft);
+  background-color: rgba(225, 29, 72, 0.12);
+}
+
+.badge-charge-journee.charge-charge {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fcd34d;
+  background-color: rgba(245, 158, 11, 0.12);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.18);
+}
+.creneau.prochain-bloc-focus {
+  border-color: var(--accent-soft);
+  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.32), 0 12px 26px -12px rgba(225, 29, 72, 0.45);
+  position: relative;
+}
+
+.etiquette-prochain-bloc {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: linear-gradient(135deg, #e11d48, #fb7185);
+  vertical-align: middle;
+}
+.resume-ratio-types {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+}
+
+.resume-ratio-types .ratio-pratique {
+  color: var(--accent-soft);
+  font-weight: 600;
+}
+
+.resume-ratio-types .ratio-memo {
+  color: #93c5fd;
+  font-weight: 600;
+}
+.temoin-planning-pret {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-soft);
+  background-color: rgba(225, 29, 72, 0.14);
+  border: 1px solid rgba(251, 113, 133, 0.38);
+  margin-bottom: 10px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.temoin-planning-pret.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+</style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+  <div class="fond-ambiant" aria-hidden="true">
+    <div class="orbe orbe-1"></div>
+    <div class="orbe orbe-2"></div>
+  </div>
+
+  <div class="app-shell">
+    <nav class="navbar">
+      <div class="brand-logo">
+        <span class="dot-accent"></span>
+        <strong>MegaPlan</strong>
+      </div>
+
+      <div class="nav-actions">
+        <a href="#atelier-planning" class="nav-link">Atelier</a>
+        <button type="button" id="btn-ouvrir-parametres" class="bouton-secondaire bouton-compact">
+          ⚙ Paramètres
+        </button>
+        <button type="button" id="btn-ouvrir-connexion" class="btn-connexion">
+          Connexion
+        </button>
+      </div>
+    </nav>
+
+    <header class="hero-gamma">
+      <span class="badge-hero">✦ MegaPlan • PDF &amp; Cadence</span>
+      <h1>Transforme ton emploi du temps en planning de révision clair.</h1>
+      <p class="hero-sous-titre">
+        Importe ton emploi du temps au format PDF, repère automatiquement tes matières, jours et créneaux,
+        puis génère un planning cadencé avec pauses courtes, pauses longues et exports complets.
+      </p>
+
+      <div class="hero-cta">
+        <a href="#atelier-planning" class="bouton-primaire-lien">Créer mon planning</a>
+        <button type="button" id="btn-hero-creer-compte" class="bouton-secondaire">Créer un compte</button>
+      </div>
+
+      <div class="hero-apercu-cartes">
+        <div class="mini-carte">
+          <strong>01 • PDF &amp; Matières</strong>
+          <span>Lit ton PDF d'emploi du temps et extrait matières, jours et créneaux.</span>
+        </div>
+        <div class="mini-carte">
+          <strong>02 • Rythme sur mesure</strong>
+          <span>Gère pauses courtes, pauses longues, découpage des longs blocs et heure limite.</span>
+        </div>
+        <div class="mini-carte">
+          <strong>03 • Exports multi-formats</strong>
+          <span>Télécharge en PDF, Excel (.xlsx), Word (.doc) ou Texte (.txt).</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="atelier-planning" class="main-grid">
+      <!-- 1. PDF de l'emploi du temps -->
+      <section class="card scroll-reveal" aria-label="Emploi du temps de référence">
+        <div class="card-header">
+          <h2>1. PDF de ton emploi du temps</h2>
+          <span class="card-tag">PDF uniquement</span>
+        </div>
+
+        <div class="champ-groupe">
+          <label for="input-photo-edt">Importer un fichier PDF (.pdf)</label>
+          <input type="file" id="input-photo-edt" class="input-fichier-theme" accept="application/pdf,.pdf">
+        </div>
+
+        <div id="zone-apercu-photo" class="apercu-photo cache">
+          <img id="apercu-edt" alt="Aperçu du PDF de l'emploi du temps" title="Clique pour mettre en gros plan">
+          <p id="indice-zoom" class="texte-secondaire indice-zoom">Clique sur l'aperçu pour ouvrir en gros plan.</p>
+          <div class="actions-photo">
+            <button type="button" id="btn-lire-photo">Analyser le PDF</button>
+            <span id="statut-ocr" class="statut-texte"></span>
+          </div>
+        </div>
+
+        <div class="champ-groupe">
+          <label for="texte-edt">Jours, créneaux, profs ou texte extrait du PDF</label>
+          <textarea id="texte-edt" rows="4" placeholder="Ex. : Lundi 18h-20h Mécanique (M. Petit), Mercredi 16h-18h Volley-ball, Samedi 10h-11h30 Physique..."></textarea>
+        </div>
+
+        <div id="resume-analyse-edt" class="resume-analyse cache"></div>
+      </section>
+
+      <!-- 2. Matières à réviser -->
+      <section class="card scroll-reveal" aria-label="Matières à réviser">
+        <div class="card-header">
+          <h2>2. Matières à réviser</h2>
+          <button type="button" id="btn-vider-liste" class="bouton-secondaire bouton-compact">Tout effacer</button>
+        </div>
+
+        <form id="formulaire-matiere">
+          <div class="champ-groupe">
+            <label for="nom-matiere">Matière ou thème (recherche majuscules / minuscules)</label>
+            <input
+              type="text"
+              id="nom-matiere"
+              list="suggestions-matieres"
+              autocomplete="off"
+              placeholder="Clique ou tape une matière (ex. : mecanique, MATHEMATIQUES...)"
+              required
+            >
+            <datalist id="suggestions-matieres"></datalist>
+            <span id="info-recherche-matiere" class="texte-secondaire info-recherche"></span>
+          </div>
+
+          <div class="ligne-double">
+            <div class="champ-groupe">
+              <label for="type-bloc">Type de travail</label>
+              <select id="type-bloc">
+                <option value="pratique">Exercices / calculs / pratique</option>
+                <option value="memo">Lecture / mémorisation / cours</option>
+              </select>
+            </div>
+
+            <div class="champ-groupe">
+              <label for="duree-minutes">Durée du bloc (min)</label>
+              <input type="number" id="duree-minutes" min="15" max="240" step="5" value="45" required>
+            </div>
+          </div>
+
+          <button type="submit">Ajouter à la liste</button>
+        </form>
+
+        <ul id="liste-matieres" class="liste-matieres"></ul>
+      </section>
+
+      <!-- 3. Créneaux horaires & pauses -->
+      <section class="card scroll-reveal" aria-label="Paramètres des créneaux et pauses">
+        <div class="card-header">
+          <h2>3. Créneaux horaires &amp; pauses</h2>
+          <span class="card-tag">Cadence</span>
+        </div>
+
+        <div class="grille-parametres">
+          <div class="champ-groupe">
+            <label for="periode-cible">Période à générer</label>
+            <select id="periode-cible">
+              <option value="weekend">Week-end (Samedi – Dimanche)</option>
+              <option value="semaine">Semaine (Lundi – Vendredi)</option>
+            </select>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="heure-debut">Heure de début</label>
+            <input type="time" id="heure-debut" value="09:00" required>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="heure-limite">Heure limite max</label>
+            <input type="time" id="heure-limite" value="22:30" required>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="duree-pause">Pause courte (min)</label>
+            <input type="number" id="duree-pause" min="0" max="60" step="5" value="15" required>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="pause-longue-duree">Pause longue (min)</label>
+            <input type="number" id="pause-longue-duree" min="0" max="120" step="5" value="30" required>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="frequence-pause-longue">Pause longue tous les (blocs)</label>
+            <input type="number" id="frequence-pause-longue" min="1" max="10" step="1" value="2" required>
+          </div>
+        </div>
+
+        <label class="case-option">
+          <input type="checkbox" id="decouper-blocs-longs" checked>
+          <span>Découper automatiquement les blocs &gt; 60 min (45 min pratique / 60 min mémo)</span>
+        </label>
+
+        <button type="button" id="btn-generer">Générer le planning détaillé</button>
+      </section>
+
+      <!-- 4. Résultat & Exports -->
+      <section class="card scroll-reveal" aria-label="Planning généré">
+        <div class="entete-resultat">
+          <h2>4. Ton planning généré</h2>
+          <div class="groupe-actions-resultat">
+            <button type="button" id="btn-copier" class="bouton-secondaire">Copier</button>
+            <select id="format-export" aria-label="Format d'exportation">
+              <option value="pdf">PDF (.pdf)</option>
+              <option value="xlsx">Excel (.xlsx)</option>
+              <option value="doc">Word (.doc)</option>
+              <option value="txt">Texte (.txt)</option>
+            </select>
+            <button type="button" id="btn-telecharger">Télécharger</button>
+          </div>
+        </div>
+
+        <div id="resultat-planning" class="resultat-planning">
+          <p class="texte-secondaire">Ajoute des matières puis clique sur « Générer le planning détaillé ».</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modale Connexion / Création de compte -->
+  <div id="modale-connexion" class="overlay-modale cache" role="dialog" aria-modal="true" aria-labelledby="titre-connexion">
+    <div class="fenetre-modale">
+      <div class="entete-modale">
+        <h2 id="titre-connexion">Connexion ou création de compte</h2>
+        <button type="button" id="btn-fermer-connexion" class="bouton-secondaire bouton-compact">✕</button>
+      </div>
+
+      <div class="corps-modale">
+        <p id="message-requis-telechargement" class="alerte-telechargement cache">
+          Connecte-toi ou crée un compte pour télécharger ton planning ou emploi du temps.
+        </p>
+
+        <div class="sso-buttons">
+          <button type="button" id="btn-sso-google" class="btn-sso">Continuer avec Google</button>
+          <button type="button" id="btn-sso-apple" class="btn-sso">Continuer avec Apple</button>
+        </div>
+
+        <div class="separateur-texte"><span>ou avec Gmail / identifiant</span></div>
+
+        <form id="formulaire-connexion" class="form-connexion">
+          <div class="champ-groupe">
+            <label for="identifiant-connexion">Adresse Gmail / e-mail ou nom d'utilisateur</label>
+            <input type="text" id="identifiant-connexion" placeholder="ex. : etudiant@gmail.com ou pseudo" required>
+          </div>
+
+          <div class="champ-groupe">
+            <label for="mot-de-passe-connexion">Mot de passe</label>
+            <input type="password" id="mot-de-passe-connexion" placeholder="••••••••" required>
+          </div>
+
+          <button type="submit" id="btn-valider-connexion">Valider et continuer</button>
+        </form>
+
+        <div id="statut-session" class="statut-session cache"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Paramètres du site -->
+  <div id="modale-parametres" class="overlay-modale cache" role="dialog" aria-modal="true" aria-labelledby="titre-parametres">
+    <div class="fenetre-modale">
+      <div class="entete-modale">
+        <h2 id="titre-parametres">Paramètres de MegaPlan</h2>
+        <button type="button" id="btn-fermer-parametres" class="bouton-secondaire bouton-compact">✕</button>
+      </div>
+
+      <div class="corps-modale">
+        <div class="champ-groupe">
+          <label for="param-theme">Thème de l'interface</label>
+          <select id="param-theme">
+            <option value="system">Système</option>
+            <option value="dark">Sombre</option>
+            <option value="light">Clair</option>
+          </select>
+        </div>
+
+        <label class="case-option">
+          <input type="checkbox" id="param-afficher-conseils" checked>
+          <span>Afficher les conseils méthodologiques sous chaque bloc</span>
+        </label>
+
+        <label class="case-option">
+          <input type="checkbox" id="param-decoupage-auto" checked>
+          <span>Activer le découpage automatique des blocs longs (&gt; 60 min)</span>
+        </label>
+
+        <div class="separateur-modale"></div>
+
+        <div class="actions-modale">
+          <button type="button" id="btn-reinitialiser-prefs" class="bouton-secondaire">Réinitialiser</button>
+          <button type="button" id="btn-valider-parametres">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale plein écran / gros plan -->
+  <div id="modale-zoom" class="overlay-modale cache" role="dialog" aria-modal="true" aria-label="Aperçu agrandi">
+    <div class="contenu-zoom">
+      <button type="button" id="btn-fermer-zoom" class="btn-fermer-zoom">✕ Fermer</button>
+      <img id="image-zoom" alt="Aperçu en gros plan">
+    </div>
+  </div>
+
+  <script>
+
+// --- 1. Paramètres (inclut le thème) & Connexion obligatoire au téléchargement ---
+const paramTheme = document.getElementById("param-theme");
+const paramAfficherConseils = document.getElementById("param-afficher-conseils");
+const paramDecoupageAuto = document.getElementById("param-decoupage-auto");
+const decouperBlocsLongsInput = document.getElementById("decouper-blocs-longs");
+
+const btnOuvrirParametres = document.getElementById("btn-ouvrir-parametres");
+const btnFermerParametres = document.getElementById("btn-fermer-parametres");
+const btnValiderParametres = document.getElementById("btn-valider-parametres");
+const btnReinitialiserPrefs = document.getElementById("btn-reinitialiser-prefs");
+const modaleParametres = document.getElementById("modale-parametres");
+
+const btnOuvrirConnexion = document.getElementById("btn-ouvrir-connexion");
+const btnHeroCreerCompte = document.getElementById("btn-hero-creer-compte");
+const btnFermerConnexion = document.getElementById("btn-fermer-connexion");
+const modaleConnexion = document.getElementById("modale-connexion");
+const titreConnexion = document.getElementById("titre-connexion");
+const messageRequisTelechargement = document.getElementById("message-requis-telechargement");
+const btnSsoGoogle = document.getElementById("btn-sso-google");
+const btnSsoApple = document.getElementById("btn-sso-apple");
+const formulaireConnexion = document.getElementById("formulaire-connexion");
+const identifiantConnexion = document.getElementById("identifiant-connexion");
+const motDePasseConnexion = document.getElementById("mot-de-passe-connexion");
+const statutSession = document.getElementById("statut-session");
+
+const CLE_PREFS = "megaplan_prefs_v1";
+const CLE_SESSION = "megaplan_session_v1";
+let actionEnAttenteApresConnexion = null;
+
+function chargerPrefs() {
+  try {
+    const raw = localStorage.getItem(CLE_PREFS);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      theme: parsed.theme || "system",
+      afficherConseils: parsed.afficherConseils !== false,
+      decouperAuto: parsed.decouperAuto !== false
+    };
+  } catch (err) {
+    return { theme: "system", afficherConseils: true, decouperAuto: true };
+  }
+}
+
+function sauvegarderPrefs(prefs) {
+  try {
+    localStorage.setItem(CLE_PREFS, JSON.stringify(prefs));
+  } catch (err) {
+    // Ignore
+  }
+}
+
+let prefsActuelles = chargerPrefs();
+
+function appliquerTheme(mode) {
+  if (mode === "dark" || mode === "light") {
+    document.documentElement.setAttribute("data-theme", mode);
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+  }
+  paramTheme.value = mode;
+}
+
+function synchroniserInterfacePrefs() {
+  appliquerTheme(prefsActuelles.theme);
+  paramAfficherConseils.checked = prefsActuelles.afficherConseils;
+  paramDecoupageAuto.checked = prefsActuelles.decouperAuto;
+  decouperBlocsLongsInput.checked = prefsActuelles.decouperAuto;
+}
+
+synchroniserInterfacePrefs();
+
+decouperBlocsLongsInput.addEventListener("change", (e) => {
+  prefsActuelles.decouperAuto = e.target.checked;
+  paramDecoupageAuto.checked = e.target.checked;
+  sauvegarderPrefs(prefsActuelles);
+});
+
+btnOuvrirParametres.addEventListener("click", () => {
+  synchroniserInterfacePrefs();
+  modaleParametres.classList.remove("cache");
+});
+
+btnFermerParametres.addEventListener("click", () => {
+  modaleParametres.classList.add("cache");
+});
+
+modaleParametres.addEventListener("click", (e) => {
+  if (e.target === modaleParametres) modaleParametres.classList.add("cache");
+});
+
+btnValiderParametres.addEventListener("click", () => {
+  prefsActuelles = {
+    theme: paramTheme.value,
+    afficherConseils: paramAfficherConseils.checked,
+    decouperAuto: paramDecoupageAuto.checked
+  };
+  sauvegarderPrefs(prefsActuelles);
+  synchroniserInterfacePrefs();
+  modaleParametres.classList.add("cache");
+});
+
+btnReinitialiserPrefs.addEventListener("click", () => {
+  prefsActuelles = { theme: "system", afficherConseils: true, decouperAuto: true };
+  sauvegarderPrefs(prefsActuelles);
+  synchroniserInterfacePrefs();
+});
+
+function chargerSession() {
+  try {
+    const raw = localStorage.getItem(CLE_SESSION);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function estConnecte() {
+  const s = chargerSession();
+  return Boolean(s && s.nom);
+}
+
+function mettreAJourAffichageSession(session) {
+  if (session && session.nom) {
+    btnOuvrirConnexion.textContent = session.nom;
+    statutSession.textContent = `Compte MegaPlan actif via ${session.methode} (${session.nom}).`;
+    statutSession.classList.remove("cache");
+  } else {
+    btnOuvrirConnexion.textContent = "Connexion";
+    statutSession.classList.add("cache");
+    statutSession.textContent = "";
+  }
+}
+
+function ouvrirModaleAuth({ modeCreation = false, pourTelechargement = false } = {}) {
+  titreConnexion.textContent = modeCreation ? "Créer un compte MegaPlan" : "Connexion à MegaPlan";
+  if (pourTelechargement) {
+    messageRequisTelechargement.classList.remove("cache");
+  } else {
+    messageRequisTelechargement.classList.add("cache");
+  }
+  modaleConnexion.classList.remove("cache");
+}
+
+function finaliserConnexion(nom, methode) {
+  const session = { nom, methode };
+  try {
+    localStorage.setItem(CLE_SESSION, JSON.stringify(session));
+  } catch (err) {
+    // Ignore
+  }
+  mettreAJourAffichageSession(session);
+  const callback = actionEnAttenteApresConnexion;
+  actionEnAttenteApresConnexion = null;
+
+  setTimeout(() => {
+    modaleConnexion.classList.add("cache");
+    if (typeof callback === "function") {
+      callback();
+    }
+  }, 350);
+}
+
+mettreAJourAffichageSession(chargerSession());
+
+btnOuvrirConnexion.addEventListener("click", () => {
+  actionEnAttenteApresConnexion = null;
+  ouvrirModaleAuth({ modeCreation: false, pourTelechargement: false });
+});
+
+btnHeroCreerCompte.addEventListener("click", () => {
+  actionEnAttenteApresConnexion = null;
+  ouvrirModaleAuth({ modeCreation: true, pourTelechargement: false });
+});
+
+btnFermerConnexion.addEventListener("click", () => {
+  actionEnAttenteApresConnexion = null;
+  modaleConnexion.classList.add("cache");
+});
+
+modaleConnexion.addEventListener("click", (e) => {
+  if (e.target === modaleConnexion) {
+    actionEnAttenteApresConnexion = null;
+    modaleConnexion.classList.add("cache");
+  }
+});
+
+btnSsoGoogle.addEventListener("click", () => finaliserConnexion("Compte Google", "Google"));
+btnSsoApple.addEventListener("click", () => finaliserConnexion("Identifiant Apple", "Apple"));
+
+formulaireConnexion.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const idVal = identifiantConnexion.value.trim();
+  const mdpVal = motDePasseConnexion.value;
+  if (!idVal || !mdpVal) return;
+
+  const methode = idVal.toLowerCase().includes("@gmail.com") ? "Gmail" : "Identifiant & mot de passe";
+  finaliserConnexion(idVal, methode);
+  motDePasseConnexion.value = "";
+});
+
+// --- 2. Animation fluide continue au défilement (avec zoom et visibilité garantie) ---
+const mainAtelier = document.getElementById("atelier-planning");
+const cartesScroll = document.querySelectorAll(".scroll-reveal");
+const lienAtelier = document.querySelector('a[href="#atelier-planning"]');
+
+function calculerVisibiliteCarte(carte, hauteurFenetre) {
+  const rect = carte.getBoundingClientRect();
+  if (rect.top <= hauteurFenetre * 0.75) {
+    return 1;
+  }
+  const debutApparition = hauteurFenetre * 1.02;
+  const finApparition = hauteurFenetre * 0.7;
+  const ratio = (debutApparition - rect.top) / Math.max(1, debutApparition - finApparition);
+  return Math.max(0.25, Math.min(1, ratio));
+}
+
+function mettreAJourAnimationsScroll() {
+  const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+  const hauteurFenetre = window.innerHeight || document.documentElement.clientHeight || 800;
+
+  const progressionAtelier = Math.max(0, Math.min(1, (scrollY - 40) / 280));
+  if (mainAtelier) {
+    mainAtelier.style.setProperty("--scroll-progress", progressionAtelier.toFixed(3));
+  }
+
+  cartesScroll.forEach((carte) => {
+    const visibilite = calculerVisibiliteCarte(carte, hauteurFenetre);
+    carte.style.setProperty("--carte-visible", visibilite.toFixed(3));
+  });
+}
+
+if (lienAtelier) {
+  lienAtelier.addEventListener("click", () => {
+    setTimeout(() => {
+      cartesScroll.forEach((carte) => carte.style.setProperty("--carte-visible", "1"));
+      if (mainAtelier) mainAtelier.style.setProperty("--scroll-progress", "1");
+    }, 250);
+  });
+}
+
+window.addEventListener("scroll", mettreAJourAnimationsScroll, { passive: true });
+document.addEventListener("scroll", mettreAJourAnimationsScroll, { passive: true });
+window.addEventListener("resize", mettreAJourAnimationsScroll);
+mettreAJourAnimationsScroll();
+
+// --- 3. Zoom / gros plan (Aperçu PDF) ---
+const inputPhotoEdt = document.getElementById("input-photo-edt");
+const zoneApercuPhoto = document.getElementById("zone-apercu-photo");
+const apercuEdt = document.getElementById("apercu-edt");
+const indiceZoom = document.getElementById("indice-zoom");
+const btnLirePhoto = document.getElementById("btn-lire-photo");
+const statutOcr = document.getElementById("statut-ocr");
+const texteEdt = document.getElementById("texte-edt");
+const resumeAnalyseEdt = document.getElementById("resume-analyse-edt");
+
+const modaleZoom = document.getElementById("modale-zoom");
+const imageZoom = document.getElementById("image-zoom");
+const btnFermerZoom = document.getElementById("btn-fermer-zoom");
+
+zoneApercuPhoto.classList.add("cache");
+modaleParametres.classList.add("cache");
+modaleConnexion.classList.add("cache");
+modaleZoom.classList.add("cache");
+imageZoom.removeAttribute("src");
+
+let fichierPdfCharge = null;
+let matieresPrioritairesEdt = [];
+
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+function ouvrirZoom() {
+  const srcValide = apercuEdt.getAttribute("src");
+  if (!srcValide || zoneApercuPhoto.classList.contains("cache")) return;
+  imageZoom.src = srcValide;
+  modaleZoom.classList.remove("cache");
+}
+
+function fermerZoom() {
+  modaleZoom.classList.add("cache");
+  imageZoom.removeAttribute("src");
+}
+
+apercuEdt.addEventListener("click", ouvrirZoom);
+btnFermerZoom.addEventListener("click", fermerZoom);
+modaleZoom.addEventListener("click", (e) => {
+  if (e.target === modaleZoom) fermerZoom();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!modaleZoom.classList.contains("cache")) fermerZoom();
+    if (!modaleParametres.classList.contains("cache")) modaleParametres.classList.add("cache");
+    if (!modaleConnexion.classList.contains("cache")) {
+      actionEnAttenteApresConnexion = null;
+      modaleConnexion.classList.add("cache");
+    }
+  }
+});
+
+// --- 4. Extraction matières, jours, heures & profs depuis le PDF ---
+const JOURS_SEMAINE = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+function normaliserTexte(str) {
+  return (str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function estCandidatMatiereValide(cand) {
+  const propre = (cand || "").replace(/\s+/g, " ").trim();
+  if (propre.length < 3 || propre.length > 65) return false;
+  if (/^\d{1,2}\s*[hH:]\s*\d{0,2}$/.test(propre)) return false;
+  if (/^\d+$/.test(propre)) return false;
+
+  const lettres = propre.match(/[A-Za-zÀ-ÖØ-öø-ÿ]/g) || [];
+  if (lettres.length < 3) return false;
+
+  const norm = normaliserTexte(propre);
+  if (/[bcdfghjklmnpqrstvwxz]{7,}/i.test(norm)) return false;
+
+  return true;
+}
+
+function analyserEmploiDuTemps(texteBrut) {
+  const parJour = {};
+  JOURS_SEMAINE.forEach((j) => {
+    parJour[j] = { horaires: [], matieres: [] };
+  });
+
+  const matieresPrioritaires = [];
+  const horaires = [];
+  const intervenants = [];
+  const vusMatieres = new Set();
+  const vusProfs = new Set();
+
+  const motsIgnores = new Set([
+    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+    "matin", "apres-midi", "apres", "midi", "soir", "semaine", "cours", "td", "tp",
+    "salle", "amphi", "plateau", "collectif", "heure", "heures", "pause",
+    "de", "la", "le", "les", "des", "du", "et", "ou", "en", "a", "au", "aux", "avec", "pour", "par", "sur"
+  ]);
+
+  let jourActif = null;
+  const regexHoraire = /\b(\d{1,2})\s*[hH:]\s*(\d{2})?\s*[-–àa]\s*(\d{1,2})\s*[hH:]\s*(\d{2})?\b/g;
+
+  const texteRepare = (texteBrut || "")
+    .replace(/([A-Za-zÀ-ÖØ-öø-ÿ]{2,})[-‐‑–—]\s*\r?\n\s*([a-zà-öø-ÿ]{2,})/g, "$1$2")
+    .replace(/\b([A-Za-zÀ-ÖØ-öø-ÿ]{2,6})\s*\r?\n\s*([a-zà-öø-ÿ]{3,})\b/g, (match, p1, p2) => {
+      const joint = (p1 + p2).toLowerCase();
+      if (["physique", "algorithme", "algorithmique", "mecanique", "electronique", "preparation"].some((mot) => joint.includes(mot))) {
+        return p1 + p2;
+      }
+      return match;
+    });
+
+  const lignes = texteRepare
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[|]/g, " ").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  lignes.forEach((ligne) => {
+    const ligneNorm = normaliserTexte(ligne);
+    const jourDetecte = JOURS_SEMAINE.find((j) => new RegExp(`\\b${normaliserTexte(j)}\\b`, "i").test(ligneNorm));
+    if (jourDetecte) {
+      jourActif = jourDetecte;
+    }
+
+    regexHoraire.lastIndex = 0;
+    let matchH;
+    while ((matchH = regexHoraire.exec(ligne)) !== null) {
+      const h1 = String(Number(matchH[1])).padStart(2, "0");
+      const m1 = String(Number(matchH[2] || 0)).padStart(2, "0");
+      const h2 = String(Number(matchH[3])).padStart(2, "0");
+      const m2 = String(Number(matchH[4] || 0)).padStart(2, "0");
+      const plage = `${h1}h${m1}-${h2}h${m2}`;
+      if (!horaires.includes(plage)) horaires.push(plage);
+      if (jourActif && !parJour[jourActif].horaires.includes(plage)) {
+        parJour[jourActif].horaires.push(plage);
+      }
+    }
+
+    const matchProf = ligne.match(/\b(?:M\.|Mme|Mlle|Pr\.|Prof\.?)\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ-]{2,}\b/g);
+    if (matchProf) {
+      matchProf.forEach((p) => {
+        const k = normaliserTexte(p);
+        if (!vusProfs.has(k)) {
+          vusProfs.add(k);
+          intervenants.push(p.trim());
+        }
+      });
+    }
+
+    let sansHoraires = ligne
+      .replace(regexHoraire, " ")
+      .replace(/\b(?:M\.|Mme|Mlle|Pr\.|Prof\.?)\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ-]{2,}\b/g, " ")
+      .replace(/^\s*[:\-–]\s*/, "");
+
+    if (sansHoraires.includes(":")) {
+      sansHoraires = sansHoraires.split(":").slice(1).join(":");
+    }
+
+    const propre = sansHoraires
+      .replace(/[()]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!estCandidatMatiereValide(propre)) return;
+    const norm = normaliserTexte(propre);
+    if (motsIgnores.has(norm)) return;
+
+    if (!vusMatieres.has(norm)) {
+      vusMatieres.add(norm);
+      matieresPrioritaires.push(propre);
+    }
+    if (jourActif && !parJour[jourActif].matieres.includes(propre)) {
+      parJour[jourActif].matieres.push(propre);
+    }
+  });
+
+  return {
+    parJour,
+    matieres: matieresPrioritaires.slice(0, 25),
+    horaires: horaires.slice(0, 14),
+    intervenants: intervenants.slice(0, 10)
+  };
+}
+
+function mettreAJourResumeAnalyse(analyse) {
+  const joursActifs = JOURS_SEMAINE.filter(
+    (j) => analyse.parJour[j].matieres.length > 0 || analyse.parJour[j].horaires.length > 0
+  );
+
+  if (analyse.matieres.length === 0 && joursActifs.length === 0 && analyse.horaires.length === 0) {
+    resumeAnalyseEdt.classList.add("cache");
+    resumeAnalyseEdt.innerHTML = "";
+    return;
+  }
+
+  let html = "";
+  if (analyse.matieres.length > 0) {
+    html += `<div><strong>Matières prioritaires détectées :</strong> ${analyse.matieres.join(", ")}</div>`;
+  }
+  if (joursActifs.length > 0) {
+    html += `<div><strong>Par jour :</strong> ${joursActifs.map((j) => {
+      const m = analyse.parJour[j].matieres.join(", ");
+      const h = analyse.parJour[j].horaires.join(", ");
+      return `${j} (${[m, h].filter(Boolean).join(" • ")})`;
+    }).join(" | ")}</div>`;
+  } else if (analyse.horaires.length > 0) {
+    html += `<div><strong>Créneaux horaires :</strong> ${analyse.horaires.join(", ")}</div>`;
+  }
+  if (analyse.intervenants.length > 0) {
+    html += `<div><strong>Profs :</strong> ${analyse.intervenants.join(", ")}</div>`;
+  }
+
+  resumeAnalyseEdt.innerHTML = html;
+  resumeAnalyseEdt.classList.remove("cache");
+}
+
+async function extraireDonneesPdf(fichierPdf) {
+  if (!window.pdfjsLib) throw new Error("PDF.js non disponible");
+  const arrayBuffer = await fichierPdf.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+  const page1 = await pdf.getPage(1);
+  const viewport = page1.getViewport({ scale: 1.6 });
+  const canvas = document.createElement("canvas");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  const ctx = canvas.getContext("2d");
+  await page1.render({ canvasContext: ctx, viewport }).promise;
+
+  const textesPages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const lignesPage = [];
+    let ligneCourante = "";
+    let dernierY = null;
+
+    content.items.forEach((item) => {
+      const str = (item.str || "").trim();
+      if (!str) return;
+      const y = item.transform ? Math.round(item.transform[5]) : null;
+      if (dernierY !== null && y !== null && Math.abs(y - dernierY) > 6) {
+        if (ligneCourante.trim()) lignesPage.push(ligneCourante.trim());
+        ligneCourante = str;
+      } else {
+        ligneCourante += (ligneCourante ? " " : "") + str;
+      }
+      if (y !== null) dernierY = y;
+    });
+
+    if (ligneCourante.trim()) lignesPage.push(ligneCourante.trim());
+    textesPages.push(lignesPage.join("\n"));
+  }
+
+  return {
+    dataUrl: canvas.toDataURL("image/png"),
+    texteComplet: textesPages.join("\n").trim()
+  };
+}
+
+inputPhotoEdt.addEventListener("change", async (e) => {
+  const fichier = e.target.files[0];
+  if (!fichier) return;
+
+  const estBienPdf = fichier.type === "application/pdf" || fichier.name.toLowerCase().endsWith(".pdf");
+  if (!estBienPdf) {
+    fichierPdfCharge = null;
+    inputPhotoEdt.value = "";
+    zoneApercuPhoto.classList.add("cache");
+    statutOcr.textContent = "Seuls les fichiers PDF (.pdf) sont acceptés.";
+    alert("Merci de sélectionner uniquement un fichier PDF (.pdf).");
+    return;
+  }
+
+  fichierPdfCharge = fichier;
+  statutOcr.textContent = "Lecture du PDF en cours...";
+
+  try {
+    const { dataUrl, texteComplet } = await extraireDonneesPdf(fichier);
+    apercuEdt.src = dataUrl;
+    zoneApercuPhoto.classList.remove("cache");
+    indiceZoom.textContent = "Aperçu PDF — clique pour ouvrir en gros plan.";
+
+    if (texteComplet.length > 0) {
+      texteEdt.value = texteComplet;
+      const analyse = analyserEmploiDuTemps(texteComplet);
+      matieresPrioritairesEdt = analyse.matieres;
+      mettreAJourResumeAnalyse(analyse);
+      rafraichirMenuSuggestions();
+      statutOcr.textContent = "PDF analysé avec succès.";
+    } else {
+      statutOcr.textContent = "PDF chargé (aucun texte intégré détecté).";
+    }
+  } catch (err) {
+    statutOcr.textContent = "Impossible de lire ce fichier PDF.";
+  }
+});
+
+btnLirePhoto.addEventListener("click", async () => {
+  if (!fichierPdfCharge && !texteEdt.value.trim()) return;
+
+  statutOcr.textContent = "Analyse du PDF...";
+  try {
+    if (fichierPdfCharge && !texteEdt.value.trim()) {
+      const { dataUrl, texteComplet } = await extraireDonneesPdf(fichierPdfCharge);
+      apercuEdt.src = dataUrl;
+      texteEdt.value = texteComplet;
+    }
+
+    const analyse = analyserEmploiDuTemps(texteEdt.value);
+    matieresPrioritairesEdt = analyse.matieres;
+    mettreAJourResumeAnalyse(analyse);
+    rafraichirMenuSuggestions();
+    statutOcr.textContent = "Analyse terminée.";
+  } catch (err) {
+    statutOcr.textContent = "Erreur pendant l'analyse du PDF.";
+  }
+});
+
+// --- 5. Matières : priorité absolue aux matières du PDF ---
+const formulaire = document.getElementById("formulaire-matiere");
+const inputNom = document.getElementById("nom-matiere");
+const datalistSuggestions = document.getElementById("suggestions-matieres");
+const infoRechercheMatiere = document.getElementById("info-recherche-matiere");
+const selectType = document.getElementById("type-bloc");
+const inputDuree = document.getElementById("duree-minutes");
+const listeMatieres = document.getElementById("liste-matieres");
+const btnViderListe = document.getElementById("btn-vider-liste");
+const CLE_MATIERES = "megaplan_matieres_v1";
+
+const CATALOGUE_MONDIAL_MATIERES = [
+  "Mathématiques", "Algèbre", "Analyse", "Géométrie", "Probabilités & Statistiques",
+  "Physique", "Mécanique", "Thermodynamique", "Électromagnétisme", "Optique",
+  "Chimie", "Chimie organique", "Informatique", "Algorithmique & Python", "Robotique & IA",
+  "Électronique", "Génie électrique", "Génie mécanique", "Aéronautique & Aérospatiale",
+  "Sciences de la vie et de la Terre (SVT)", "Biologie", "Géologie",
+  "Français", "Littérature", "Philosophie", "Histoire", "Géographie",
+  "Anglais", "Espagnol", "Allemand", "Arabe", "Chinois (Mandarin)",
+  "Économie", "Gestion & Finance", "Droit", "Sociologie", "Psychologie",
+  "Arts plastiques", "Musique", "Éducation physique et sportive (EPS)"
+];
+
+function chargerMatieres() {
+  try {
+    const raw = localStorage.getItem(CLE_MATIERES);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function sauvegarderMatieres() {
+  try {
+    localStorage.setItem(CLE_MATIERES, JSON.stringify(matieres));
+  } catch (err) {
+    // Ignore
+  }
+}
+
+const matieres = chargerMatieres();
+
+function obtenirMatieresSourcePrioritaire() {
+  const analyse = analyserEmploiDuTemps(texteEdt.value);
+  const listeDoc = analyse.matieres.length > 0 ? analyse.matieres : matieresPrioritairesEdt;
+  if (listeDoc.length > 0) {
+    return { prioriteDocument: true, options: listeDoc };
+  }
+  return { prioriteDocument: false, options: CATALOGUE_MONDIAL_MATIERES };
+}
+
+function rafraichirMenuSuggestions() {
+  const { prioriteDocument, options } = obtenirMatieresSourcePrioritaire();
+  const reqNorm = normaliserTexte(inputNom.value);
+  const edtNorm = normaliserTexte(texteEdt.value);
+
+  const filtres = reqNorm
+    ? options.filter((opt) => normaliserTexte(opt).includes(reqNorm))
+    : options;
+
+  datalistSuggestions.innerHTML = "";
+  filtres.forEach((item) => {
+    const opt = document.createElement("option");
+    opt.value = item;
+    datalistSuggestions.appendChild(opt);
+  });
+
+  if (prioriteDocument) {
+    if (reqNorm.length >= 2 && edtNorm.includes(reqNorm)) {
+      infoRechercheMatiere.textContent = `Matière retrouvée dans ton PDF (${filtres.length} option(s) du document).`;
+    } else {
+      infoRechercheMatiere.textContent = `Menu déroulant : matières de ton PDF (${filtres.length} disponible(s)).`;
+    }
+  } else {
+    infoRechercheMatiere.textContent = `Aucune matière détectée dans le PDF — menu déroulant : catalogue mondial (${filtres.length} matière(s)).`;
+  }
+}
+
+inputNom.addEventListener("focus", rafraichirMenuSuggestions);
+inputNom.addEventListener("input", rafraichirMenuSuggestions);
+texteEdt.addEventListener("input", () => {
+  const analyse = analyserEmploiDuTemps(texteEdt.value);
+  matieresPrioritairesEdt = analyse.matieres;
+  mettreAJourResumeAnalyse(analyse);
+  rafraichirMenuSuggestions();
+});
+rafraichirMenuSuggestions();
+
+function infosTypeTravail(type) {
+  if (type === "memo") {
+    return {
+      label: "Lecture / mémo",
+      dureeConseillee: 60,
+      tailleMaxSegment: 60,
+      conseil: "Conseil : reformule les idées clés de mémoire à la fin du bloc."
+    };
+  }
+  return {
+    label: "Pratique / calculs",
+    dureeConseillee: 45,
+    tailleMaxSegment: 45,
+    conseil: "Conseil : traite un exercice complet et isole chaque étape bloquante."
+  };
+}
+
+selectType.addEventListener("change", () => {
+  const infos = infosTypeTravail(selectType.value);
+  inputDuree.value = infos.dureeConseillee;
+});
+
+function afficherListe() {
+  listeMatieres.innerHTML = "";
+  matieres.forEach((m, index) => {
+    const li = document.createElement("li");
+    li.className = "item-matiere";
+
+    const texte = document.createElement("span");
+    const infos = infosTypeTravail(m.type);
+    texte.textContent = `${m.nom} — ${infos.label} (${m.duree} min)`;
+
+    const btnSuppr = document.createElement("button");
+    btnSuppr.type = "button";
+    btnSuppr.className = "btn-supprimer";
+    btnSuppr.textContent = "Supprimer";
+    btnSuppr.addEventListener("click", () => {
+      matieres.splice(index, 1);
+      sauvegarderMatieres();
+      afficherListe();
+    });
+
+    li.appendChild(texte);
+    li.appendChild(btnSuppr);
+    listeMatieres.appendChild(li);
+  });
+}
+
+btnViderListe.addEventListener("click", () => {
+  matieres.length = 0;
+  sauvegarderMatieres();
+  afficherListe();
+});
+
+formulaire.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const nom = inputNom.value.trim();
+  const type = selectType.value;
+  const duree = Number(inputDuree.value);
+
+  if (!nom || duree <= 0) return;
+
+  matieres.push({ nom, type, duree });
+  sauvegarderMatieres();
+  afficherListe();
+  inputNom.value = "";
+  rafraichirMenuSuggestions();
+  inputNom.focus();
+});
+
+afficherListe();
+
+// --- 6. Génération du planning ---
+const periodeCible = document.getElementById("periode-cible");
+const heureDebutInput = document.getElementById("heure-debut");
+const heureLimiteInput = document.getElementById("heure-limite");
+const dureePauseInput = document.getElementById("duree-pause");
+const pauseLongueDureeInput = document.getElementById("pause-longue-duree");
+const frequencePauseLongueInput = document.getElementById("frequence-pause-longue");
+const btnGenerer = document.getElementById("btn-generer");
+const resultatPlanning = document.getElementById("resultat-planning");
+const btnCopier = document.getElementById("btn-copier");
+const formatExportSelect = document.getElementById("format-export");
+const btnTelecharger = document.getElementById("btn-telecharger");
+
+let dernierPlanningTexte = "";
+let dernierPlanningLignes = [];
+let derniereLimiteStr = "22:30";
+
+function heureEnMinutes(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function minutesEnHeure(totalMinutes) {
+  const minutesNorm = ((totalMinutes % 1440) + 1440) % 1440;
+  const h = String(Math.floor(minutesNorm / 60)).padStart(2, "0");
+  const m = String(minutesNorm % 60).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+function obtenirJours(periode) {
+  if (periode === "semaine") {
+    return ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"];
+  }
+  return ["Samedi", "Dimanche"];
+}
+
+function extraireOccupationsParJour(texte, jours) {
+  const occupations = {};
+  jours.forEach((j) => {
+    occupations[j] = [];
+  });
+
+  if (!texte.trim()) return occupations;
+
+  let jourCourant = null;
+  const lignes = texte.split(/\r?\n/);
+  const regexPlage = /(\d{1,2})\s*[:hH]\s*(\d{2})?\s*[-–àa]\s*(\d{1,2})\s*[:hH]\s*(\d{2})?/gi;
+
+  lignes.forEach((ligne) => {
+    const ligneNorm = normaliserTexte(ligne);
+    const jourTrouve = jours.find((j) => new RegExp(`\\b${normaliserTexte(j)}\\b`, "i").test(ligneNorm));
+    if (jourTrouve) jourCourant = jourTrouve;
+    if (!jourCourant) return;
+
+    regexPlage.lastIndex = 0;
+    let match;
+    while ((match = regexPlage.exec(ligne)) !== null) {
+      const h1 = Number(match[1]);
+      const m1 = Number(match[2] || 0);
+      const h2 = Number(match[3]);
+      const m2 = Number(match[4] || 0);
+
+      const debut = h1 * 60 + m1;
+      const fin = h2 * 60 + m2;
+      if (fin > debut) {
+        occupations[jourCourant].push({ debut, fin, label: ligne.trim() });
+      }
+    }
+  });
+
+  return occupations;
+}
+
+function placerApresOccupations(curseur, duree, plagesOccupees) {
+  let pos = curseur;
+  let modifie = true;
+
+  while (modifie) {
+    modifie = false;
+    for (const plage of plagesOccupees) {
+      if (pos < plage.fin && pos + duree > plage.debut) {
+        pos = plage.fin;
+        modifie = true;
+      }
+    }
+  }
+  return pos;
+}
+
+function preparerSegmentsBloc(matiere, decouperActif) {
+  const infos = infosTypeTravail(matiere.type);
+  if (!decouperActif || matiere.duree <= 60) {
+    return [{
+      nom: matiere.nom,
+      type: matiere.type,
+      duree: matiere.duree,
+      labelType: infos.label,
+      conseil: infos.conseil
+    }];
+  }
+
+  const segments = [];
+  let restant = matiere.duree;
+  let partie = 1;
+
+  while (restant > 0) {
+    const dureeSegment = Math.min(restant, infos.tailleMaxSegment);
+    segments.push({
+      nom: `${matiere.nom} (Partie ${partie})`,
+      type: matiere.type,
+      duree: dureeSegment,
+      labelType: infos.label,
+      conseil: infos.conseil
+    });
+    restant -= dureeSegment;
+    partie += 1;
+  }
+
+  return segments;
+}
+
+btnGenerer.addEventListener("click", () => {
+  if (matieres.length === 0) {
+    resultatPlanning.innerHTML = '<p class="texte-secondaire">Ajoute au moins une matière avant de générer un planning.</p>';
+    dernierPlanningTexte = "";
+    dernierPlanningLignes = [];
+    return;
+  }
+
+  const jours = obtenirJours(periodeCible.value);
+  const debutMinutesBase = heureEnMinutes(heureDebutInput.value || "09:00");
+  const limiteMinutes = heureEnMinutes(heureLimiteInput.value || "22:30");
+  derniereLimiteStr = minutesEnHeure(limiteMinutes);
+
+  const pauseCourte = Math.max(0, Number(dureePauseInput.value) || 0);
+  const pauseLongue = Math.max(0, Number(pauseLongueDureeInput.value) || 0);
+  const freqPauseLongue = Math.max(1, Number(frequencePauseLongueInput.value) || 2);
+  const decouperActif = decouperBlocsLongsInput.checked;
+  const afficherConseils = prefsActuelles.afficherConseils;
+
+  const occupationsParJour = extraireOccupationsParJour(texteEdt.value, jours);
+  const analyse = analyserEmploiDuTemps(texteEdt.value);
+
+  const tousSegments = [];
+  matieres.forEach((matiere) => {
+    const segs = preparerSegmentsBloc(matiere, decouperActif);
+    segs.forEach((s) => tousSegments.push(s));
+  });
+
+  const repartition = jours.map(() => []);
+  const chargeMinutes = jours.map(() => 0);
+
+  tousSegments.forEach((seg, idx) => {
+    const segNorm = normaliserTexte(seg.nom);
+    const jourMatch = jours.find((j) =>
+      (analyse.parJour[j]?.matieres || []).some((m) => normaliserTexte(m).includes(segNorm) || segNorm.includes(normaliserTexte(m)))
+    );
+
+    let cibleIdx = 0;
+    if (jourMatch) {
+      cibleIdx = jours.indexOf(jourMatch);
+    } else {
+      let minCharge = chargeMinutes[0];
+      for (let i = 1; i < jours.length; i++) {
+        if (chargeMinutes[i] < minCharge) {
+          minCharge = chargeMinutes[i];
+          cibleIdx = i;
+        }
+      }
+      if (minCharge === chargeMinutes[0] && idx > 0) {
+        cibleIdx = idx % jours.length;
+      }
+    }
+
+    repartition[cibleIdx].push(seg);
+    chargeMinutes[cibleIdx] += seg.duree;
+  });
+
+  let html = `<p class="texte-secondaire" style="margin-bottom: 14px;"><strong>Heure limite fixée :</strong> ${derniereLimiteStr}</p>`;
+  const lignesExport = [`MEGAPLAN — PLANNING DE RÉVISION (Limite : ${derniereLimiteStr})`, ""];
+  dernierPlanningLignes = [];
+
+  jours.forEach((jour, idxJour) => {
+    const blocsJour = repartition[idxJour];
+    const plagesOccupees = occupationsParJour[jour] || [];
+    html += `<div class="jour-bloc"><h3>${jour}</h3>`;
+    lignesExport.push(`=== ${jour.toUpperCase()} ===`);
+
+    plagesOccupees.forEach((plage) => {
+      const debutP = minutesEnHeure(plage.debut);
+      const finP = minutesEnHeure(plage.fin);
+      const dureeP = plage.fin - plage.debut;
+      html += `
+        <div class="creneau occupe">
+          <strong>${debutP} – ${finP}</strong> : Créneau déjà pris (${plage.label})
+        </div>
+      `;
+      lignesExport.push(`${debutP} - ${finP} : Créneau déjà pris (${plage.label})`);
+      dernierPlanningLignes.push({
+        jour,
+        debut: debutP,
+        fin: finP,
+        activite: plage.label,
+        type: "Créneau occupé",
+        duree: dureeP,
+        statut: "Bloqué"
+      });
+    });
+
+    if (blocsJour.length === 0) {
+      html += `<p class="texte-secondaire">Aucun bloc de révision assigné ce jour.</p>`;
+      lignesExport.push("Aucun bloc de révision assigné ce jour.");
+    } else {
+      let curseur = debutMinutesBase;
+
+      blocsJour.forEach((bloc, idxBloc) => {
+        curseur = placerApresOccupations(curseur, bloc.duree, plagesOccupees);
+        const debutStr = minutesEnHeure(curseur);
+        curseur += bloc.duree;
+        const finStr = minutesEnHeure(curseur);
+        const depasse = curseur > limiteMinutes;
+        const conseilHtml = afficherConseils ? `<span class="conseil-bloc">${bloc.conseil}</span>` : "";
+
+        html += `
+          <div class="creneau ${depasse ? "depassement" : ""}">
+            <strong>${debutStr} – ${finStr}</strong> : ${bloc.nom} <em>(${bloc.labelType}, ${bloc.duree} min)</em>${depasse ? " — <strong>Dépasse l'heure limite</strong>" : ""}
+            ${conseilHtml}
+          </div>
+        `;
+        lignesExport.push(
+          `${debutStr} - ${finStr} : ${bloc.nom} (${bloc.labelType}, ${bloc.duree} min)${depasse ? " [Dépasse l'heure limite]" : ""}`
+        );
+        dernierPlanningLignes.push({
+          jour,
+          debut: debutStr,
+          fin: finStr,
+          activite: bloc.nom,
+          type: bloc.labelType,
+          duree: bloc.duree,
+          statut: depasse ? "Dépasse limite" : "À faire"
+        });
+
+        if (idxBloc < blocsJour.length - 1) {
+          const numeroBloc = idxBloc + 1;
+          const estPauseLongue = numeroBloc % freqPauseLongue === 0;
+          const dureePauseActive = estPauseLongue ? pauseLongue : pauseCourte;
+
+          if (dureePauseActive > 0) {
+            curseur = placerApresOccupations(curseur, dureePauseActive, plagesOccupees);
+            const pauseDebut = minutesEnHeure(curseur);
+            curseur += dureePauseActive;
+            const pauseFin = minutesEnHeure(curseur);
+            const classePause = estPauseLongue ? "creneau pause pause-longue" : "creneau pause";
+            const libellePause = estPauseLongue ? `Pause longue (${dureePauseActive} min)` : `Pause (${dureePauseActive} min)`;
+
+            html += `
+              <div class="${classePause}">
+                ${pauseDebut} – ${pauseFin} : ${libellePause}
+              </div>
+            `;
+            lignesExport.push(`${pauseDebut} - ${pauseFin} : ${libellePause}`);
+            dernierPlanningLignes.push({
+              jour,
+              debut: pauseDebut,
+              fin: pauseFin,
+              activite: estPauseLongue ? "Pause longue" : "Pause courte",
+              type: "Pause",
+              duree: dureePauseActive,
+              statut: "-"
+            });
+          }
+        }
+      });
+    }
+
+    html += `</div>`;
+    lignesExport.push("");
+  });
+
+  resultatPlanning.innerHTML = html;
+  dernierPlanningTexte = lignesExport.join("\n").trim();
+});
+
+// --- 7. Copier & Télécharger (connexion requise avant téléchargement) ---
+function declencherTelechargement(blob, nomFichier) {
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = nomFichier;
+  document.body.appendChild(lien);
+  lien.click();
+  document.body.removeChild(lien);
+  URL.revokeObjectURL(url);
+}
+
+function exporterExcel(nomBase) {
+  if (typeof XLSX === "undefined") {
+    alert("La librairie Excel n'est pas chargée.");
+    return;
+  }
+
+  const donneesFeuille = dernierPlanningLignes.map((ligne) => ({
+    "Jour": ligne.jour,
+    "Début": ligne.debut,
+    "Fin": ligne.fin,
+    "Matière / Activité": ligne.activite,
+    "Type": ligne.type,
+    "Durée (min)": ligne.duree,
+    "Statut": ligne.statut
+  }));
+
+  const feuille = XLSX.utils.json_to_sheet(donneesFeuille);
+  feuille["!cols"] = [
+    { wch: 12 }, { wch: 8 }, { wch: 8 }, { wch: 30 }, { wch: 20 }, { wch: 13 }, { wch: 16 }
+  ];
+
+  const classeur = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(classeur, feuille, "MegaPlan");
+  XLSX.writeFile(classeur, `${nomBase}.xlsx`);
+}
+
+function exporterWord(nomBase) {
+  let lignesHtml = "";
+  dernierPlanningLignes.forEach((l) => {
+    const styleLigne = l.type === "Pause"
+      ? 'style="background-color:#f1f5f9;font-style:italic;"'
+      : (l.statut === "Dépasse limite" ? 'style="background-color:#fee2e2;"' : "");
+    lignesHtml += `
+      <tr ${styleLigne}>
+        <td>${l.jour}</td>
+        <td>${l.debut} - ${l.fin}</td>
+        <td>${l.activite}</td>
+        <td>${l.type}</td>
+        <td>${l.duree} min</td>
+        <td>${l.statut}</td>
+      </tr>
+    `;
+  });
+
+  const contenuDoc = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office"
+          xmlns:w="urn:schemas-microsoft-com:office:word"
+          xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="utf-8"><title>MegaPlan — Planning de révision</title>
+    <style>
+      body { font-family: Arial, sans-serif; color: #0f172a; }
+      h1 { color: #be123c; }
+      table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+      th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; font-size: 11pt; }
+      th { background-color: #e11d48; color: #ffffff; }
+    </style>
+    </head>
+    <body>
+      <h1>MegaPlan — Planning de révision</h1>
+      <p><strong>Heure limite fixée :</strong> ${derniereLimiteStr}</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Jour</th>
+            <th>Créneau</th>
+            <th>Matière / Activité</th>
+            <th>Type</th>
+            <th>Durée</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>${lignesHtml}</tbody>
+      </table>
+    </body>
+    </html>
+  `;
+
+  const blob = new Blob(["\ufeff", contenuDoc], { type: "application/msword;charset=utf-8" });
+  declencherTelechargement(blob, `${nomBase}.doc`);
+}
+
+function exporterPdf(nomBase) {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert("La librairie PDF n'est pas chargée.");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.setTextColor(190, 18, 60);
+  doc.text("MegaPlan — Planning de révision", 14, 18);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Heure limite fixée : ${derniereLimiteStr}`, 14, 25);
+
+  let y = 35;
+  let jourCourant = "";
+
+  dernierPlanningLignes.forEach((l) => {
+    if (y > 275) {
+      doc.addPage();
+      y = 20;
+    }
+
+    if (l.jour !== jourCourant) {
+      jourCourant = l.jour;
+      y += 4;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.setTextColor(190, 18, 60);
+      doc.text(jourCourant.toUpperCase(), 14, y);
+      y += 6;
+    }
+
+    doc.setFont("helvetica", l.type === "Pause" ? "italic" : "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+
+    const mentionStatut = l.statut === "Dépasse limite" ? " [Dépasse limite]" : "";
+    const texteLigne = `${l.debut} - ${l.fin} | ${l.activite} (${l.type}, ${l.duree} min)${mentionStatut}`;
+    doc.text(texteLigne, 18, y);
+    y += 6;
+  });
+
+  doc.save(`${nomBase}.pdf`);
+}
+
+function executerTelechargementPlanning() {
+  const format = formatExportSelect.value;
+  const nomBase = `megaplan-revision-${periodeCible.value}`;
+
+  if (format === "xlsx") {
+    exporterExcel(nomBase);
+  } else if (format === "doc") {
+    exporterWord(nomBase);
+  } else if (format === "pdf") {
+    exporterPdf(nomBase);
+  } else {
+    const blob = new Blob([dernierPlanningTexte], { type: "text/plain;charset=utf-8" });
+    declencherTelechargement(blob, `${nomBase}.txt`);
+  }
+}
+
+btnCopier.addEventListener("click", async () => {
+  const texte = dernierPlanningTexte || resultatPlanning.innerText.trim();
+  if (!texte) return;
+
+  try {
+    await navigator.clipboard.writeText(texte);
+    btnCopier.textContent = "Copié !";
+    setTimeout(() => {
+      btnCopier.textContent = "Copier";
+    }, 1500);
+  } catch (err) {
+    btnCopier.textContent = "Erreur";
+    setTimeout(() => {
+      btnCopier.textContent = "Copier";
+    }, 1500);
+  }
+});
+
+btnTelecharger.addEventListener("click", () => {
+  if (dernierPlanningLignes.length === 0) {
+    alert("Génère d'abord un planning avant de le télécharger.");
+    return;
+  }
+
+  if (!estConnecte()) {
+    actionEnAttenteApresConnexion = executerTelechargementPlanning;
+    ouvrirModaleAuth({ modeCreation: false, pourTelechargement: true });
+    return;
+  }
+
+  executerTelechargementPlanning();
+});
+// --- Halo lumineux réactif au curseur ---
+let rafCurseur = null;
+let dernierX = window.innerWidth * 0.5;
+let dernierY = window.innerHeight * 0.25;
+
+function mettreAJourLumiereCurseur() {
+  document.body.style.setProperty("--curseur-x", `${dernierX}px`);
+  document.body.style.setProperty("--curseur-y", `${dernierY}px`);
+
+  document.querySelectorAll(".hero-gamma, .card, .mini-carte").forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (
+      dernierX >= rect.left - 40 &&
+      dernierX <= rect.right + 40 &&
+      dernierY >= rect.top - 40 &&
+      dernierY <= rect.bottom + 40
+    ) {
+      el.style.setProperty("--carte-x", `${dernierX - rect.left}px`);
+      el.style.setProperty("--carte-y", `${dernierY - rect.top}px`);
+    }
+  });
+
+  rafCurseur = null;
+}
+
+document.addEventListener("pointermove", (e) => {
+  dernierX = e.clientX;
+  dernierY = e.clientY;
+  if (!rafCurseur) {
+    rafCurseur = requestAnimationFrame(mettreAJourLumiereCurseur);
+  }
+}, { passive: true });
+// --- Réglette visuelle de répartition + badges d'ajustement rapide ---
+const conteneurPucesRapides = document.createElement("div");
+conteneurPucesRapides.className = "puces-rapides";
+listeMatieres.insertAdjacentElement("afterend", conteneurPucesRapides);
+
+function rendrePucesRapides() {
+  conteneurPucesRapides.innerHTML = "";
+  matieres.forEach((m, idx) => {
+    const puce = document.createElement("div");
+    puce.className = "puce-matiere";
+
+    const btnMoins = document.createElement("button");
+    btnMoins.type = "button";
+    btnMoins.className = "bouton-secondaire puce-ajust";
+    btnMoins.textContent = "−";
+    btnMoins.title = "Réduire de 15 min";
+    btnMoins.addEventListener("click", () => {
+      matieres[idx].duree = Math.max(15, (Number(matieres[idx].duree) || 45) - 15);
+      sauvegarderMatieres();
+      afficherListe();
+      rendrePucesRapides();
+    });
+
+    const label = document.createElement("span");
+    label.textContent = `${m.nom} (${m.duree} min)`;
+
+    const btnPlus = document.createElement("button");
+    btnPlus.type = "button";
+    btnPlus.className = "bouton-secondaire puce-ajust";
+    btnPlus.textContent = "+";
+    btnPlus.title = "Ajouter 15 min";
+    btnPlus.addEventListener("click", () => {
+      matieres[idx].duree = Math.min(240, (Number(matieres[idx].duree) || 45) + 15);
+      sauvegarderMatieres();
+      afficherListe();
+      rendrePucesRapides();
+    });
+
+    puce.appendChild(btnMoins);
+    puce.appendChild(label);
+    puce.appendChild(btnPlus);
+    conteneurPucesRapides.appendChild(puce);
+  });
+}
+
+function injecterBarreRythme() {
+  if (!dernierPlanningLignes.length) return;
+  const existante = resultatPlanning.querySelector(".barre-rythme-wrapper");
+  if (existante) existante.remove();
+
+  let minTravail = 0;
+  let minPause = 0;
+  let minOccupe = 0;
+
+  dernierPlanningLignes.forEach((l) => {
+    const d = Number(l.duree) || 0;
+    if (l.type === "Pause") minPause += d;
+    else if (l.type === "Créneau occupé") minOccupe += d;
+    else minTravail += d;
+  });
+
+  const total = Math.max(1, minTravail + minPause + minOccupe);
+  const pctTravail = ((minTravail / total) * 100).toFixed(1);
+  const pctPause = ((minPause / total) * 100).toFixed(1);
+  const pctOccupe = ((minOccupe / total) * 100).toFixed(1);
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "barre-rythme-wrapper";
+  wrapper.innerHTML = `
+    <div class="barre-rythme-entete">
+      <span><strong>Révision :</strong> ${minTravail} min (${pctTravail}%)</span>
+      <span><strong>Pauses :</strong> ${minPause} min (${pctPause}%)</span>
+      <span><strong>Créneaux pris :</strong> ${minOccupe} min (${pctOccupe}%)</span>
+    </div>
+    <div class="barre-rythme-piste" aria-hidden="true">
+      <div class="segment-rythme travail" style="width:${pctTravail}%"></div>
+      <div class="segment-rythme pause" style="width:${pctPause}%"></div>
+      <div class="segment-rythme occupe" style="width:${pctOccupe}%"></div>
+    </div>
+  `;
+
+  resultatPlanning.prepend(wrapper);
+}
+
+const origAfficherListe = afficherListe;
+afficherListe = function () {
+  origAfficherListe();
+  rendrePucesRapides();
+};
+
+btnGenerer.addEventListener("click", () => {
+  setTimeout(injecterBarreRythme, 0);
+});
+
+rendrePucesRapides();
+// --- Aimant subtil sur les boutons d'action + parallaxe douce des orbes ---
+const orbesDeco = document.querySelectorAll(".orbe");
+const boutonsMagnetiques = document.querySelectorAll(".bouton-principal, .bouton-nav.primaire");
+
+let scrollYActuel = window.scrollY || 0;
+window.addEventListener("scroll", () => {
+  scrollYActuel = window.scrollY || 0;
+}, { passive: true });
+
+function mettreAJourParallaxeOrbes() {
+  const normX = (dernierX / Math.max(1, window.innerWidth) - 0.5) * 2;
+  const normY = (dernierY / Math.max(1, window.innerHeight) - 0.5) * 2;
+  const scrollOffset = scrollYActuel * 0.06;
+
+  orbesDeco.forEach((orbe, index) => {
+    const facteur = index === 0 ? 18 : -14;
+    const tx = (normX * facteur).toFixed(1);
+    const ty = (normY * facteur - scrollOffset * (index === 0 ? 0.7 : 0.4)).toFixed(1);
+    orbe.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+  });
+}
+
+document.addEventListener("pointermove", mettreAJourParallaxeOrbes, { passive: true });
+window.addEventListener("scroll", mettreAJourParallaxeOrbes, { passive: true });
+
+boutonsMagnetiques.forEach((btn) => {
+  btn.addEventListener("pointermove", (e) => {
+    const rect = btn.getBoundingClientRect();
+    const relX = (e.clientX - (rect.left + rect.width / 2)) * 0.14;
+    const relY = (e.clientY - (rect.top + rect.height / 2)) * 0.14;
+    const maxDeplacement = 6;
+    const clampX = Math.max(-maxDeplacement, Math.min(maxDeplacement, relX));
+    const clampY = Math.max(-maxDeplacement, Math.min(maxDeplacement, relY));
+    btn.style.transform = `translate3d(${clampX.toFixed(1)}px, ${clampY.toFixed(1)}px, 0)`;
+  });
+
+  btn.addEventListener("pointerleave", () => {
+    btn.style.transform = "";
+  });
+});
+// --- Compteurs animés sur le résumé du planning généré ---
+function animerCompteurNumerique(element, cible, suffixe = "", dureeMs = 550) {
+  const debut = performance.now();
+  const valeurInitiale = 0;
+
+  function tick(maintenant) {
+    const progression = Math.min(1, (maintenant - debut) / dureeMs);
+    const easeOut = 1 - Math.pow(1 - progression, 3);
+    const courant = Math.round(valeurInitiale + (cible - valeurInitiale) * easeOut);
+    element.textContent = `${courant}${suffixe}`;
+    if (progression < 1) {
+      requestAnimationFrame(tick);
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function injecterCompteursAnimes() {
+  if (!dernierPlanningLignes.length) return;
+  const existant = resultatPlanning.querySelector(".resume-chiffres-animes");
+  if (existant) existant.remove();
+
+  let blocsRevision = 0;
+  let minutesRevision = 0;
+  let minutesPause = 0;
+
+  dernierPlanningLignes.forEach((l) => {
+    const d = Number(l.duree) || 0;
+    if (l.type === "Pause") {
+      minutesPause += d;
+    } else if (l.type !== "Créneau occupé") {
+      blocsRevision += 1;
+      minutesRevision += d;
+    }
+  });
+
+  const blocStats = document.createElement("div");
+  blocStats.className = "resume-chiffres-animes";
+  blocStats.innerHTML = `
+    <div class="tuile-stat-animee">
+      <span class="valeur-stat" data-cible-blocs="${blocsRevision}">0</span>
+      <span class="label-stat">Blocs de révision</span>
+    </div>
+    <div class="tuile-stat-animee">
+      <span class="valeur-stat" data-cible-rev="${minutesRevision}">0 min</span>
+      <span class="label-stat">Temps de révision</span>
+    </div>
+    <div class="tuile-stat-animee">
+      <span class="valeur-stat" data-cible-pause="${minutesPause}">0 min</span>
+      <span class="label-stat">Temps de pause</span>
+    </div>
+  `;
+
+  resultatPlanning.prepend(blocStats);
+
+  animerCompteurNumerique(blocStats.querySelector("[data-cible-blocs]"), blocsRevision, "");
+  animerCompteurNumerique(blocStats.querySelector("[data-cible-rev]"), minutesRevision, " min");
+  animerCompteurNumerique(blocStats.querySelector("[data-cible-pause]"), minutesPause, " min");
+}
+
+btnGenerer.addEventListener("click", () => {
+  setTimeout(injecterCompteursAnimes, 20);
+});
+// --- Barre de progression de lecture en haut + ondes lumineuses au clic ---
+const barreLectureTop = document.createElement("div");
+barreLectureTop.className = "barre-lecture-top";
+document.body.prepend(barreLectureTop);
+
+function mettreAJourBarreLecture() {
+  const hauteurTotale = document.documentElement.scrollHeight - window.innerHeight;
+  if (hauteurTotale <= 0) {
+    barreLectureTop.style.width = "0%";
+    return;
+  }
+  const pct = Math.max(0, Math.min(100, (window.scrollY / hauteurTotale) * 100));
+  barreLectureTop.style.width = `${pct.toFixed(1)}%`;
+}
+
+window.addEventListener("scroll", mettreAJourBarreLecture, { passive: true });
+window.addEventListener("resize", mettreAJourBarreLecture, { passive: true });
+mettreAJourBarreLecture();
+
+document.addEventListener("pointerdown", (e) => {
+  const cible = e.target.closest(".bouton-principal, .bouton-secondaire, .bouton-nav");
+  if (!cible) return;
+
+  const rect = cible.getBoundingClientRect();
+  const taille = Math.max(rect.width, rect.height);
+  const x = e.clientX - rect.left - taille / 2;
+  const y = e.clientY - rect.top - taille / 2;
+
+  const onde = document.createElement("span");
+  onde.className = "onde-clic";
+  onde.style.width = `${taille}px`;
+  onde.style.height = `${taille}px`;
+  onde.style.left = `${x}px`;
+  onde.style.top = `${y}px`;
+
+  cible.appendChild(onde);
+  onde.addEventListener("animationend", () => onde.remove(), { once: true });
+});
+// --- Réorganisation des matières (↑ / ↓) + bascule rapide du type ---
+function libelleTypeCourt(type) {
+  return type && type.toLowerCase().includes("lecture") ? "Mémo" : "Pratique";
+}
+
+function basculerTypeMatiere(typeActuel) {
+  return typeActuel && typeActuel.toLowerCase().includes("lecture")
+    ? "Exercices / calculs / pratique"
+    : "Lecture / mémorisation";
+}
+
+const origRendrePucesRapides = rendrePucesRapides;
+rendrePucesRapides = function () {
+  origRendrePucesRapides();
+
+  const puces = conteneurPucesRapides.querySelectorAll(".puce-matiere");
+  puces.forEach((puce, idx) => {
+    const m = matieres[idx];
+    if (!m) return;
+
+    const btnMonter = document.createElement("button");
+    btnMonter.type = "button";
+    btnMonter.className = "bouton-secondaire puce-ajust";
+    btnMonter.textContent = "↑";
+    btnMonter.title = "Monter cette matière";
+    btnMonter.disabled = idx === 0;
+    btnMonter.addEventListener("click", () => {
+      if (idx <= 0) return;
+      const temp = matieres[idx - 1];
+      matieres[idx - 1] = matieres[idx];
+      matieres[idx] = temp;
+      sauvegarderMatieres();
+      afficherListe();
+      rendrePucesRapides();
+    });
+
+    const btnDescendre = document.createElement("button");
+    btnDescendre.type = "button";
+    btnDescendre.className = "bouton-secondaire puce-ajust";
+    btnDescendre.textContent = "↓";
+    btnDescendre.title = "Descendre cette matière";
+    btnDescendre.disabled = idx === matieres.length - 1;
+    btnDescendre.addEventListener("click", () => {
+      if (idx >= matieres.length - 1) return;
+      const temp = matieres[idx + 1];
+      matieres[idx + 1] = matieres[idx];
+      matieres[idx] = temp;
+      sauvegarderMatieres();
+      afficherListe();
+      rendrePucesRapides();
+    });
+
+    const btnType = document.createElement("button");
+    btnType.type = "button";
+    btnType.className = "bouton-secondaire puce-type-btn";
+    btnType.textContent = libelleTypeCourt(m.type);
+    btnType.title = "Basculer entre Pratique et Mémo";
+    btnType.addEventListener("click", () => {
+      matieres[idx].type = basculerTypeMatiere(m.type);
+      sauvegarderMatieres();
+      afficherListe();
+      rendrePucesRapides();
+    });
+
+    puce.appendChild(btnType);
+    puce.appendChild(btnMonter);
+    puce.appendChild(btnDescendre);
+  });
+};
+
+rendrePucesRapides();
+// --- Arrivée en cascade des créneaux + célébration à 100 % des blocs validés ---
+function animerCascadeCreneaux() {
+  const tousCreneaux = resultatPlanning.querySelectorAll(".creneau");
+  tousCreneaux.forEach((bloc, i) => {
+    bloc.classList.remove("entree-cascade");
+    bloc.style.animationDelay = `${Math.min(i * 35, 420)}ms`;
+    void bloc.offsetWidth;
+    bloc.classList.add("entree-cascade");
+  });
+}
+
+function verifierCelebrationFocus() {
+  const barreFocus = resultatPlanning.querySelector(".progression-focus");
+  if (!barreFocus) return;
+
+  const creneauxCiblables = resultatPlanning.querySelectorAll(".creneau:not(.pause):not(.occupe)");
+  const faits = resultatPlanning.querySelectorAll(".creneau.bloc-termine").length;
+  const badgeExistant = barreFocus.querySelector(".badge-celebration-focus");
+
+  if (creneauxCiblables.length > 0 && faits === creneauxCiblables.length) {
+    if (!badgeExistant) {
+      const badge = document.createElement("span");
+      badge.className = "badge-celebration-focus";
+      badge.textContent = "100 % validé";
+      barreFocus.appendChild(badge);
+    }
+  } else if (badgeExistant) {
+    badgeExistant.remove();
+  }
+}
+
+btnGenerer.addEventListener("click", () => {
+  setTimeout(() => {
+    animerCascadeCreneaux();
+    verifierCelebrationFocus();
+  }, 30);
+});
+
+resultatPlanning.addEventListener("click", (e) => {
+  if (e.target.closest(".creneau")) {
+    setTimeout(verifierCelebrationFocus, 0);
+  }
+});
+// --- Mise en valeur douce du bloc actif au clavier / focus ---
+document.addEventListener("focusin", (e) => {
+  const carte = e.target.closest(".card, .hero-gamma");
+  document.querySelectorAll(".card.focus-actif, .hero-gamma.focus-actif").forEach((el) => {
+    if (el !== carte) el.classList.remove("focus-actif");
+  });
+  if (carte) {
+    carte.classList.add("focus-actif");
+  }
+});
+
+document.addEventListener("focusout", () => {
+  setTimeout(() => {
+    const actif = document.activeElement;
+    if (!actif || !actif.closest(".card.focus-actif, .hero-gamma.focus-actif")) {
+      document.querySelectorAll(".card.focus-actif, .hero-gamma.focus-actif").forEach((el) => {
+        el.classList.remove("focus-actif");
+      });
+    }
+  }, 10);
+});
+// --- Contrôles de zoom/recentrage sur l'aperçu PDF + état vide guidé ---
+(function initialiserInspectionEtEtatVide() {
+  const apercuImg = document.getElementById("apercuPdf") || document.querySelector("[id*='apercu' i] img, img[alt*='PDF' i], img[alt*='aperçu' i]");
+  if (apercuImg) {
+    let echelleApercu = 1;
+    apercuImg.classList.add("apercu-pdf-zone");
+
+    const barreZoom = document.createElement("div");
+    barreZoom.className = "controles-apercu-pdf";
+
+    const btnZoomMoins = document.createElement("button");
+    btnZoomMoins.type = "button";
+    btnZoomMoins.className = "bouton-secondaire";
+    btnZoomMoins.textContent = "Zoom −";
+
+    const btnResetZoom = document.createElement("button");
+    btnResetZoom.type = "button";
+    btnResetZoom.className = "bouton-secondaire";
+    btnResetZoom.textContent = "100 %";
+
+    const btnZoomPlus = document.createElement("button");
+    btnZoomPlus.type = "button";
+    btnZoomPlus.className = "bouton-secondaire";
+    btnZoomPlus.textContent = "Zoom +";
+
+    function appliquerZoom() {
+      apercuImg.style.transform = `scale(${echelleApercu.toFixed(2)})`;
+      btnResetZoom.textContent = `${Math.round(echelleApercu * 100)} %`;
+    }
+
+    btnZoomMoins.addEventListener("click", () => {
+      echelleApercu = Math.max(0.75, echelleApercu - 0.15);
+      appliquerZoom();
+    });
+
+    btnZoomPlus.addEventListener("click", () => {
+      echelleApercu = Math.min(2, echelleApercu + 0.15);
+      appliquerZoom();
+    });
+
+    btnResetZoom.addEventListener("click", () => {
+      echelleApercu = 1;
+      appliquerZoom();
+    });
+
+    barreZoom.appendChild(btnZoomMoins);
+    barreZoom.appendChild(btnResetZoom);
+    barreZoom.appendChild(btnZoomPlus);
+    apercuImg.insertAdjacentElement("afterend", barreZoom);
+  }
+
+  const etatVide = document.createElement("div");
+  etatVide.className = "etat-vide-guide";
+  etatVide.innerHTML = `
+    <p>Aucune matière ajoutée pour l'instant. Ajoute tes matières ou charge un exemple rapide pour tester la cadence.</p>
+  `;
+
+  const btnExemple = document.createElement("button");
+  btnExemple.type = "button";
+  btnExemple.className = "bouton-secondaire";
+  btnExemple.textContent = "Charger un exemple";
+  btnExemple.addEventListener("click", () => {
+    const exemples = [
+      { nom: "Mathématiques", type: "Exercices / calculs / pratique", duree: 60 },
+      { nom: "Physique", type: "Exercices / calculs / pratique", duree: 45 },
+      { nom: "Histoire / Géo", type: "Lecture / mémorisation", duree: 45 }
+    ];
+    exemples.forEach((ex) => matieres.push(ex));
+    sauvegarderMatieres();
+    afficherListe();
+    if (typeof rendrePucesRapides === "function") {
+      rendrePucesRapides();
+    }
+    majEtatVide();
+  });
+
+  etatVide.appendChild(btnExemple);
+  if (typeof listeMatieres !== "undefined" && listeMatieres) {
+    listeMatieres.insertAdjacentElement("afterend", etatVide);
+  }
+
+  function majEtatVide() {
+    if (!Array.isArray(matieres)) return;
+    etatVide.style.display = matieres.length === 0 ? "flex" : "none";
+  }
+
+  const precedenteAfficherListe = afficherListe;
+  afficherListe = function () {
+    precedenteAfficherListe();
+    majEtatVide();
+  };
+
+  majEtatVide();
+})();
+// --- Bouton "Varier l'ordre" + témoin visuel de mise à jour ---
+(function initialiserVariateurOrdre() {
+  if (typeof conteneurPucesRapides === "undefined" || !conteneurPucesRapides) return;
+
+  const barreActions = document.createElement("div");
+  barreActions.className = "barre-actions-matieres";
+
+  const btnVarier = document.createElement("button");
+  btnVarier.type = "button";
+  btnVarier.className = "bouton-secondaire";
+  btnVarier.textContent = "Varier l'ordre";
+  btnVarier.title = "Faire tourner ou mélanger l'ordre des matières pour tester un autre enchaînement";
+
+  const temoin = document.createElement("span");
+  temoin.className = "temoin-sauvegarde";
+  temoin.textContent = "Ordre & durées enregistrés";
+
+  let timerTemoin = null;
+  function signalerSauvegarde(texte = "Ordre & durées enregistrés") {
+    temoin.textContent = texte;
+    temoin.classList.add("visible");
+    clearTimeout(timerTemoin);
+    timerTemoin = setTimeout(() => {
+      temoin.classList.remove("visible");
+    }, 1600);
+  }
+
+  btnVarier.addEventListener("click", () => {
+    if (!Array.isArray(matieres) || matieres.length < 2) return;
+    if (matieres.length === 2) {
+      matieres.reverse();
+    } else {
+      const copie = matieres.slice();
+      for (let i = copie.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copie[i], copie[j]] = [copie[j], copie[i]];
+      }
+      if (copie.every((item, idx) => item === matieres[idx])) {
+        copie.push(copie.shift());
+      }
+      matieres.splice(0, matieres.length, ...copie);
+    }
+
+    sauvegarderMatieres();
+    afficherListe();
+    if (typeof rendrePucesRapides === "function") {
+      rendrePucesRapides();
+    }
+    signalerSauvegarde("Nouvel ordre appliqué");
+  });
+
+  conteneurPucesRapides.addEventListener("click", (e) => {
+    if (e.target.closest("button")) {
+      signalerSauvegarde();
+    }
+  });
+
+  barreActions.appendChild(btnVarier);
+  barreActions.appendChild(temoin);
+  conteneurPucesRapides.insertAdjacentElement("afterend", barreActions);
+})();
+// --- Pulsation douce sur la barre de rythme à la régénération ---
+btnGenerer.addEventListener("click", () => {
+  setTimeout(() => {
+    const barre = resultatPlanning.querySelector(".barre-rythme-wrapper");
+    if (!barre) return;
+    barre.classList.remove("pulsation-active");
+    void barre.offsetWidth;
+    barre.classList.add("pulsation-active");
+  }, 25);
+});
+// --- Bouton "Réinitialiser focus" sur la barre de progression ---
+(function initialiserBoutonResetFocus() {
+  function mettreAJourBarreFocusEtBouton() {
+    const barreFocus = resultatPlanning.querySelector(".progression-focus");
+    if (!barreFocus) return;
+
+    const creneauxCiblables = resultatPlanning.querySelectorAll(".creneau:not(.pause):not(.occupe)");
+    const faits = resultatPlanning.querySelectorAll(".creneau.bloc-termine").length;
+
+    let groupeDroite = barreFocus.querySelector(".progression-focus-droite");
+    const compteur = barreFocus.querySelector("strong");
+    const badge = barreFocus.querySelector(".badge-celebration-focus");
+
+    if (!groupeDroite && compteur) {
+      groupeDroite = document.createElement("span");
+      groupeDroite.className = "progression-focus-droite";
+      compteur.replaceWith(groupeDroite);
+      groupeDroite.appendChild(compteur);
+      if (badge) {
+        groupeDroite.appendChild(badge);
+      }
+    }
+
+    if (!groupeDroite) return;
+
+    let btnReset = groupeDroite.querySelector(".btn-reset-focus");
+    if (!btnReset) {
+      btnReset = document.createElement("button");
+      btnReset.type = "button";
+      btnReset.className = "bouton-secondaire btn-reset-focus";
+      btnReset.textContent = "Réinitialiser";
+      btnReset.title = "Décocher tous les blocs validés";
+      btnReset.addEventListener("click", (e) => {
+        e.stopPropagation();
+        resultatPlanning.querySelectorAll(".creneau.bloc-termine").forEach((bloc) => {
+          bloc.classList.remove("bloc-termine");
+        });
+        if (typeof verifierCelebrationFocus === "function") {
+          verifierCelebrationFocus();
+        }
+        mettreAJourBarreFocusEtBouton();
+      });
+      groupeDroite.appendChild(btnReset);
+    }
+
+    if (badge && badge.parentElement !== groupeDroite) {
+      groupeDroite.insertBefore(badge, btnReset);
+    }
+
+    const total = creneauxCiblables.length;
+    const texteCompteur = groupeDroite.querySelector("strong");
+    if (texteCompteur) {
+      texteCompteur.textContent = `${faits} / ${total} bloc(s) fait(s)`;
+    }
+
+    btnReset.style.display = faits > 0 ? "inline-flex" : "none";
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    setTimeout(mettreAJourBarreFocusEtBouton, 35);
+  });
+
+  resultatPlanning.addEventListener("click", (e) => {
+    if (e.target.closest(".creneau")) {
+      setTimeout(mettreAJourBarreFocusEtBouton, 10);
+    }
+  });
+})();
+// --- Raccourci clavier Échap pour fermer les modales visibles ---
+(function initialiserRaccourciEchap() {
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+
+    const modales = document.querySelectorAll(".modale, [role='dialog'], .modal, [class*='modale' i]");
+    modales.forEach((modale) => {
+      const style = window.getComputedStyle(modale);
+      const estVisible =
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        parseFloat(style.opacity || "1") > 0;
+
+      if (estVisible) {
+        const btnFermer = modale.querySelector(
+          "[data-fermer], .fermer, .btn-fermer, button[aria-label*='fermer' i], button[aria-label*='close' i]"
+        );
+        if (btnFermer) {
+          btnFermer.click();
+        } else {
+          modale.style.display = "none";
+        }
+      }
+    });
+  });
+})();
+// --- Bouton flottant discret "Remonter en haut" ---
+(function initialiserBoutonRemonterHaut() {
+  const btnHaut = document.createElement("button");
+  btnHaut.type = "button";
+  btnHaut.className = "bouton-secondaire btn-remonter-haut";
+  btnHaut.textContent = "↑ Haut";
+  btnHaut.title = "Remonter en haut de la page";
+  btnHaut.setAttribute("aria-label", "Remonter en haut de la page");
+
+  function majVisibiliteBoutonHaut() {
+    const seuil = 260;
+    if ((window.scrollY || document.documentElement.scrollTop || 0) > seuil) {
+      btnHaut.classList.add("visible");
+    } else {
+      btnHaut.classList.remove("visible");
+    }
+  }
+
+  btnHaut.addEventListener("click", () => {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  });
+
+  window.addEventListener("scroll", majVisibiliteBoutonHaut, { passive: true });
+  majVisibiliteBoutonHaut();
+  document.body.appendChild(btnHaut);
+})();
+// --- Aperçu instantané du temps total accumulé sur les matières ---
+(function initialiserApercuTempsTotal() {
+  const barreActions = document.querySelector(".barre-actions-matieres");
+  if (!barreActions) return;
+
+  const badgeTotal = document.createElement("span");
+  badgeTotal.className = "resume-duree-totale";
+  badgeTotal.setAttribute("aria-live", "polite");
+
+  function formaterDureeHeuresMin(totalMin) {
+    if (totalMin <= 0) return "0 min";
+    const heures = Math.floor(totalMin / 60);
+    const minutes = totalMin % 60;
+    if (heures === 0) return `${minutes} min`;
+    if (minutes === 0) return `${heures} h`;
+    return `${heures} h ${String(minutes).padStart(2, "0")} min`;
+  }
+
+  function majTempsTotalMatieres() {
+    const totalMin = Array.isArray(matieres)
+      ? matieres.reduce((acc, m) => acc + (Number(m.duree) || 0), 0)
+      : 0;
+    const nbMatieres = Array.isArray(matieres) ? matieres.length : 0;
+    badgeTotal.innerHTML = `
+      <span>Total (${nbMatieres}) :</span>
+      <strong>${formaterDureeHeuresMin(totalMin)}</strong>
+      <span>(${totalMin} min)</span>
+    `;
+  }
+
+  const precedenteMaj = afficherListe;
+  afficherListe = function () {
+    precedenteMaj();
+    majTempsTotalMatieres();
+  };
+
+  const temoinExistant = barreActions.querySelector(".temoin-sauvegarde");
+  if (temoinExistant) {
+    barreActions.insertBefore(badgeTotal, temoinExistant);
+  } else {
+    barreActions.appendChild(badgeTotal);
+  }
+
+  majTempsTotalMatieres();
+})();
+// --- Lien visuel interactif entre les segments de la barre de rythme et les créneaux ---
+(function initialiserInteractionBarreRythme() {
+  let categorieActive = null;
+
+  function detecterCategorieCreneau(bloc) {
+    if (bloc.classList.contains("pause")) return "pause";
+    if (bloc.classList.contains("occupe")) return "occupe";
+    return "revision";
+  }
+
+  function appliquerFiltreVisuel(categorie) {
+    const creneaux = resultatPlanning.querySelectorAll(".creneau");
+    creneaux.forEach((bloc) => {
+      bloc.classList.remove("surbrillance-rythme", "attenuer-rythme");
+      if (!categorie) return;
+      if (detecterCategorieCreneau(bloc) === categorie) {
+        bloc.classList.add("surbrillance-rythme");
+      } else {
+        bloc.classList.add("attenuer-rythme");
+      }
+    });
+  }
+
+  function connecterSegments() {
+    const barre = resultatPlanning.querySelector(".barre-rythme-wrapper");
+    if (!barre) return;
+
+    const segments = barre.querySelectorAll(
+      ".barre-rythme-segment, .segment-rythme, [class*='segment' i], [data-type]"
+    );
+
+    segments.forEach((seg, idx) => {
+      seg.classList.add("barre-rythme-segment");
+
+      let cat = (seg.dataset.type || seg.className || "").toLowerCase();
+      if (cat.includes("pause")) {
+        cat = "pause";
+      } else if (cat.includes("occup")) {
+        cat = "occupe";
+      } else if (cat.includes("rev") || cat.includes("etude") || idx === 0) {
+        cat = "revision";
+      } else {
+        cat = null;
+      }
+
+      if (!cat) return;
+
+      seg.addEventListener("pointerenter", () => {
+        if (!categorieActive) appliquerFiltreVisuel(cat);
+      });
+
+      seg.addEventListener("pointerleave", () => {
+        if (!categorieActive) appliquerFiltreVisuel(null);
+      });
+
+      seg.addEventListener("click", () => {
+        categorieActive = categorieActive === cat ? null : cat;
+        appliquerFiltreVisuel(categorieActive);
+      });
+    });
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    categorieActive = null;
+    setTimeout(connecterSegments, 45);
+  });
+})();
+// --- Halo directionnel au survol sur la liste des matières ---
+(function initialiserHaloMatieres() {
+  if (typeof listeMatieres === "undefined" || !listeMatieres) return;
+
+  function appliquerClasseHalo() {
+    const items = listeMatieres.querySelectorAll("li, .item-matiere, .carte-matiere, .matiere-ligne");
+    items.forEach((el) => {
+      el.classList.add("element-matiere-halo");
+    });
+  }
+
+  listeMatieres.addEventListener(
+    "pointermove",
+    (e) => {
+      const cible = e.target.closest(".element-matiere-halo");
+      if (!cible) return;
+      const rect = cible.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+      const y = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100;
+      cible.style.setProperty("--halo-x", `${x.toFixed(1)}%`);
+      cible.style.setProperty("--halo-y", `${y.toFixed(1)}%`);
+    },
+    { passive: true }
+  );
+
+  const precedentAfficher = afficherListe;
+  afficherListe = function () {
+    precedentAfficher();
+    appliquerClasseHalo();
+  };
+
+  appliquerClasseHalo();
+})();
+// --- Filtre visuel rapide sur les créneaux générés (Tout / Révision / Pauses) ---
+(function initialiserFiltreCreneaux() {
+  let filtreCourant = "tout";
+
+  function typeCreneauPourFiltre(bloc) {
+    if (bloc.classList.contains("pause")) return "pause";
+    if (bloc.classList.contains("occupe")) return "occupe";
+    return "revision";
+  }
+
+  function appliquerFiltreCreneaux(mode) {
+    filtreCourant = mode;
+    const creneaux = resultatPlanning.querySelectorAll(".creneau");
+    creneaux.forEach((bloc) => {
+      const cat = typeCreneauPourFiltre(bloc);
+      const visible =
+        mode === "tout" ||
+        (mode === "revision" && cat === "revision") ||
+        (mode === "pause" && cat === "pause");
+      bloc.classList.toggle("masque-par-filtre", !visible);
+    });
+
+    const barre = resultatPlanning.querySelector(".barre-filtre-creneaux");
+    if (barre) {
+      barre.querySelectorAll("button[data-filtre]").forEach((btn) => {
+        btn.classList.toggle("filtre-actif", btn.dataset.filtre === mode);
+      });
+    }
+  }
+
+  function injecterBarreFiltres() {
+    const creneaux = resultatPlanning.querySelectorAll(".creneau");
+    if (!creneaux.length) return;
+
+    const existante = resultatPlanning.querySelector(".barre-filtre-creneaux");
+    if (existante) existante.remove();
+
+    const barre = document.createElement("div");
+    barre.className = "barre-filtre-creneaux";
+
+    const options = [
+      { id: "tout", label: "Tout afficher" },
+      { id: "revision", label: "Révision" },
+      { id: "pause", label: "Pauses" }
+    ];
+
+    options.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bouton-secondaire";
+      btn.dataset.filtre = opt.id;
+      btn.textContent = opt.label;
+      btn.addEventListener("click", () => appliquerFiltreCreneaux(opt.id));
+      barre.appendChild(btn);
+    });
+
+    const cibleInsertion =
+      resultatPlanning.querySelector(".progression-focus") ||
+      resultatPlanning.querySelector(".barre-rythme-wrapper") ||
+      resultatPlanning.firstElementChild;
+
+    if (cibleInsertion) {
+      cibleInsertion.insertAdjacentElement("afterend", barre);
+    } else {
+      resultatPlanning.prepend(barre);
+    }
+
+    appliquerFiltreCreneaux(filtreCourant);
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    filtreCourant = "tout";
+    setTimeout(injecterBarreFiltres, 40);
+  });
+})();
+// --- Rebond élastique au clic sur les boutons principaux ---
+(function initialiserRebondBoutonsPrincipaux() {
+  document.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest(".bouton-principal");
+    if (!btn || btn.disabled) return;
+    btn.classList.remove("appui-elastique");
+    void btn.offsetWidth;
+    btn.classList.add("appui-elastique");
+  });
+
+  function relacher(e) {
+    const btn = e.target ? e.target.closest(".bouton-principal") : null;
+    if (btn) {
+      btn.classList.remove("appui-elastique");
+    } else {
+      document.querySelectorAll(".bouton-principal.appui-elastique").forEach((el) => {
+        el.classList.remove("appui-elastique");
+      });
+    }
+  }
+
+  document.addEventListener("pointerup", relacher);
+  document.addEventListener("pointercancel", relacher);
+})();
+// --- Badge automatique de densité / charge de la journée ---
+(function initialiserBadgeChargeJournee() {
+  const barreActions = document.querySelector(".barre-actions-matieres");
+  if (!barreActions) return;
+
+  const badgeCharge = document.createElement("span");
+  badgeCharge.className = "badge-charge-journee";
+  badgeCharge.setAttribute("aria-live", "polite");
+
+  function calculerNiveauCharge(totalMin) {
+    if (totalMin <= 0) {
+      return { texte: "Charge : Aucune", classe: "" };
+    }
+    if (totalMin < 90) {
+      return { texte: "Charge : Léger", classe: "charge-leger" };
+    }
+    if (totalMin <= 210) {
+      return { texte: "Charge : Équilibré", classe: "charge-equilibre" };
+    }
+    return { texte: "Charge : Chargé", classe: "charge-charge" };
+  }
+
+  function majBadgeCharge() {
+    const totalMin = Array.isArray(matieres)
+      ? matieres.reduce((acc, m) => acc + (Number(m.duree) || 0), 0)
+      : 0;
+    const info = calculerNiveauCharge(totalMin);
+
+    badgeCharge.className = "badge-charge-journee";
+    if (info.classe) {
+      badgeCharge.classList.add(info.classe);
+    }
+    badgeCharge.textContent = info.texte;
+  }
+
+  const precedenteMaj = afficherListe;
+  afficherListe = function () {
+    precedenteMaj();
+    majBadgeCharge();
+  };
+
+  const badgeTotalExistant = barreActions.querySelector(".resume-duree-totale");
+  if (badgeTotalExistant) {
+    badgeTotalExistant.insertAdjacentElement("afterend", badgeCharge);
+  } else {
+    barreActions.appendChild(badgeCharge);
+  }
+
+  majBadgeCharge();
+})();
+// --- Mise en valeur automatique du prochain bloc de révision à valider ---
+(function initialiserProchainBlocFocus() {
+  function mettreAJourProchainBloc() {
+    resultatPlanning.querySelectorAll(".creneau.prochain-bloc-focus").forEach((bloc) => {
+      bloc.classList.remove("prochain-bloc-focus");
+    });
+    resultatPlanning.querySelectorAll(".etiquette-prochain-bloc").forEach((tag) => {
+      tag.remove();
+    });
+
+    const candidats = Array.from(
+      resultatPlanning.querySelectorAll(".creneau:not(.pause):not(.occupe):not(.bloc-termine)")
+    );
+    if (!candidats.length) return;
+
+    const prochain = candidats[0];
+    prochain.classList.add("prochain-bloc-focus");
+
+    const badge = document.createElement("span");
+    badge.className = "etiquette-prochain-bloc";
+    badge.textContent = "À faire";
+
+    const cibleTexte =
+      prochain.querySelector("strong, .titre-creneau, .matiere-nom, span") || prochain;
+    cibleTexte.appendChild(badge);
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    setTimeout(mettreAJourProchainBloc, 45);
+  });
+
+  resultatPlanning.addEventListener("click", (e) => {
+    if (e.target.closest(".creneau")) {
+      setTimeout(mettreAJourProchainBloc, 15);
+    }
+  });
+})();
+// --- Résumé compact du ratio Pratique / Mémo sur les matières ---
+(function initialiserRatioPratiqueMemo() {
+  const barreActions = document.querySelector(".barre-actions-matieres");
+  if (!barreActions) return;
+
+  const badgeRatio = document.createElement("span");
+  badgeRatio.className = "resume-ratio-types";
+  badgeRatio.setAttribute("aria-live", "polite");
+
+  function estPratique(typeVal) {
+    const t = String(typeVal || "").toLowerCase();
+    return t.includes("exerc") || t.includes("calcul") || t.includes("pratiq");
+  }
+
+  function majRatioTypes() {
+    const liste = Array.isArray(matieres) ? matieres : [];
+    let pratique = 0;
+    let memo = 0;
+
+    liste.forEach((m) => {
+      if (estPratique(m.type)) {
+        pratique += 1;
+      } else {
+        memo += 1;
+      }
+    });
+
+    badgeRatio.innerHTML = `
+      <span class="ratio-pratique">${pratique} Pratique</span>
+      <span>•</span>
+      <span class="ratio-memo">${memo} Mémo</span>
+    `;
+  }
+
+  const precedenteMaj = afficherListe;
+  afficherListe = function () {
+    precedenteMaj();
+    majRatioTypes();
+  };
+
+  const badgeChargeExistant = barreActions.querySelector(".badge-charge-journee");
+  if (badgeChargeExistant) {
+    badgeChargeExistant.insertAdjacentElement("afterend", badgeRatio);
+  } else {
+    barreActions.appendChild(badgeRatio);
+  }
+
+  majRatioTypes();
+})();
+// --- Confirmation visuelle discrète quand le planning est prêt ---
+(function initialiserConfirmationPlanningPret() {
+  let timerConfirmation = null;
+
+  function afficherConfirmation() {
+    if (!resultatPlanning.querySelector(".creneau")) return;
+
+    let badge = resultatPlanning.querySelector(".temoin-planning-pret");
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.className = "temoin-planning-pret";
+      badge.setAttribute("role", "status");
+      badge.setAttribute("aria-live", "polite");
+      badge.textContent = "✓ Planning prêt";
+      resultatPlanning.prepend(badge);
+    }
+
+    badge.classList.remove("visible");
+    void badge.offsetWidth;
+    badge.classList.add("visible");
+
+    clearTimeout(timerConfirmation);
+    timerConfirmation = setTimeout(() => {
+      badge.classList.remove("visible");
+    }, 2200);
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    setTimeout(afficherConfirmation, 50);
+  });
+})();
+// --- Scène vivante, scroll dynamique, accueil au clic sur MegaPlan, boucles & Auth Google/Apple ---
+(function initialiserExperienceCompleteMegaPlan() {
+  // Remplace par ton vrai Client ID OAuth Web Google Cloud pour ouvrir la demande native Google de l'appareil
+  const GOOGLE_CLIENT_ID = "";
+
+  document.body.classList.add("megaplan-editorial");
+  if (!document.body.id) {
+    document.body.id = "top";
+  }
+
+  // 1. Arrière-plan animé + visuel + changement progressif de teinte/contraste au défilement
+  const stage = document.createElement("div");
+  stage.className = "mp-backdrop-stage";
+  stage.setAttribute("aria-hidden", "true");
+  stage.innerHTML = `
+    <div class="mp-backdrop-photo"></div>
+    <div class="mp-backdrop-grid"></div>
+    <div class="mp-orbe-anim mp-orbe-1"></div>
+    <div class="mp-orbe-anim mp-orbe-2"></div>
+  `;
+  document.body.prepend(stage);
+
+  const titrePrincipal =
+    document.querySelector("header h1, .titre-site, h1") || null;
+  if (titrePrincipal) {
+    titrePrincipal.classList.add("mp-titre-dynamique");
+  }
+
+  function mettreAJourScrollDynamique() {
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    const hauteurMax = Math.max(
+      document.documentElement.scrollHeight - window.innerHeight,
+      1
+    );
+    const ratio = Math.min(1, Math.max(0, scrollTop / hauteurMax));
+
+    document.documentElement.style.setProperty("--scroll-progress", ratio.toFixed(4));
+    document.documentElement.style.setProperty("--ambiant-hue-shift", `${(ratio * 18).toFixed(1)}deg`);
+    document.documentElement.style.setProperty("--ambiant-glow", (0.14 + ratio * 0.14).toFixed(3));
+
+    const luminositeFond = Math.round(9 + ratio * 5);
+    document.body.style.backgroundColor = `rgb(${luminositeFond + 5}, ${Math.max(4, luminositeFond - 3)}, ${Math.max(6, luminositeFond - 1)})`;
+
+    if (titrePrincipal) {
+      titrePrincipal.classList.toggle("est-defile", scrollTop > 90);
+    }
+  }
+
+  window.addEventListener("scroll", mettreAJourScrollDynamique, { passive: true });
+  mettreAJourScrollDynamique();
+
+  // 2. Clic sur MegaPlan -> retour direct à l'accueil en haut de page
+  function allerAccueilMegaPlan(e) {
+    if (e) e.preventDefault();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.location.hash && window.location.hash !== "#top") {
+      history.replaceState(null, "", "#top");
+    }
+  }
+
+  const candidatsMarque = Array.from(
+    document.querySelectorAll("header a, header button, header span, header div, nav a, nav button, .logo, .brand, h1")
+  ).filter((el) => {
+    const txt = (el.textContent || "").trim().toLowerCase();
+    return txt === "megaplan" || txt === "mega plan";
+  });
+
+  candidatsMarque.forEach((el) => {
+    el.classList.add("mp-marque-accueil");
+    el.addEventListener("click", allerAccueilMegaPlan);
+  });
+
+  // 3. Mini-démonstrateurs animés en boucle illustrant les fonctionnalités du site
+  const zoneBoucles = document.createElement("section");
+  zoneBoucles.className = "mp-boucles-fonctionnalites bloc-ouvert";
+  zoneBoucles.setAttribute("aria-label", "Aperçu animé des fonctionnalités MegaPlan");
+  zoneBoucles.innerHTML = `
+    <div class="mp-carte-boucle">
+      <div class="mp-ecran-boucle">
+        <div class="mp-anim-ligne"></div>
+        <div class="mp-anim-chips">
+          <span class="mp-anim-chip">PDF détecté</span>
+          <span class="mp-anim-chip">Matières triées</span>
+          <span class="mp-anim-chip">Durées calibrées</span>
+        </div>
+      </div>
+      <h3>Extraction &amp; tri des matières</h3>
+      <p>Importe ton emploi du temps, ajuste l'ordre ou les durées et visualise immédiatement la charge.</p>
+    </div>
+    <div class="mp-carte-boucle">
+      <div class="mp-ecran-boucle">
+        <div class="mp-anim-chips">
+          <span class="mp-anim-chip">Pratique</span>
+          <span class="mp-anim-chip">Pause courte</span>
+          <span class="mp-anim-chip">Mémo</span>
+        </div>
+        <div class="mp-anim-ligne" style="animation-delay: -1.2s;"></div>
+      </div>
+      <h3>Cadence &amp; focus guidé</h3>
+      <p>Filtre les blocs, suis le prochain créneau « À faire » et coche tes sessions au fil de l'eau.</p>
+    </div>
+    <div class="mp-carte-boucle">
+      <div class="mp-ecran-boucle">
+        <div class="mp-anim-ligne" style="animation-delay: -2.1s;"></div>
+        <div class="mp-anim-chips">
+          <span class="mp-anim-chip">Aperçu zoomable</span>
+          <span class="mp-anim-chip">Comptes liés</span>
+        </div>
+      </div>
+      <h3>Inspection &amp; synchronisation</h3>
+      <p>Inspecte l'aperçu en zoom, retrouve ton espace et synchronise tes préférences avec ton compte.</p>
+    </div>
+  `;
+
+  const cibleInsertionBoucles =
+    (typeof resultatPlanning !== "undefined" && resultatPlanning) ||
+    document.querySelector("main") ||
+    document.body;
+  if (cibleInsertionBoucles === resultatPlanning) {
+    resultatPlanning.insertAdjacentElement("beforebegin", zoneBoucles);
+  } else {
+    cibleInsertionBoucles.prepend(zoneBoucles);
+  }
+
+  // 4. Connexion Google & Apple avec sélection de compte + confirmation
+  const CLE_COMPTE_ACTIF = "megaplan_compte_connecte_v1";
+  const CLE_COMPTES_CONNUS = "megaplan_comptes_appareil_v1";
+
+  const comptesParDefaut = [
+    {
+      nom: "David Nieme-Kidimbou",
+      email: "david.niemekidimbou@gmail.com",
+      fournisseur: "Google"
+    },
+    {
+      nom: "David (Compte Études)",
+      email: "etudes.megaplan@gmail.com",
+      fournisseur: "Google"
+    },
+    {
+      nom: "David (Identifiant Apple)",
+      email: "david.appleid@icloud.com",
+      fournisseur: "Apple"
+    }
+  ];
+
+  function chargerComptesConnus() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CLE_COMPTES_CONNUS) || "null");
+      return Array.isArray(saved) && saved.length ? saved : comptesParDefaut;
+    } catch {
+      return comptesParDefaut;
+    }
+  }
+
+  function enregistrerCompteConnu(compte) {
+    const liste = chargerComptesConnus();
+    const existe = liste.some(
+      (c) => c.email.toLowerCase() === compte.email.toLowerCase() && c.fournisseur === compte.fournisseur
+    );
+    if (!existe) {
+      liste.unshift(compte);
+      localStorage.setItem(CLE_COMPTES_CONNUS, JSON.stringify(liste));
+    }
+  }
+
+  function lireCompteActif() {
+    try {
+      return JSON.parse(localStorage.getItem(CLE_COMPTE_ACTIF) || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  let compteSelectionneTmp = null;
+  let fournisseurCourant = "Google";
+
+  const modaleBackdrop = document.createElement("div");
+  modaleBackdrop.className = "mp-modale-auth-backdrop";
+  modaleBackdrop.setAttribute("role", "dialog");
+  modaleBackdrop.setAttribute("aria-modal", "true");
+  modaleBackdrop.innerHTML = `
+    <div class="mp-modale-auth">
+      <h3 id="mpTitreAuth" style="margin:0 0 6px 0;">Choisir un compte</h3>
+      <p id="mpSousTitreAuth" style="margin:0;font-size:0.84rem;color:var(--text-muted);">
+        Sélectionne le compte de ton appareil puis confirme pour continuer sur MegaPlan.
+      </p>
+      <div class="mp-liste-comptes" id="mpListeComptesAuth"></div>
+      <div id="mpZoneConfirmationAuth" style="display:none;padding:10px 12px;border-radius:12px;background:rgba(225,29,72,0.12);border:1px solid rgba(251,113,133,0.35);font-size:0.82rem;">
+        Confirmer l'accès de <strong>MegaPlan</strong> au compte <strong id="mpCompteConfirmeNom"></strong> ?
+      </div>
+      <div class="mp-actions-modale">
+        <button type="button" class="bouton-secondaire" id="mpAnnulerAuth" data-fermer>Annuler</button>
+        <button type="button" class="bouton-principal" id="mpConfirmerAuth" disabled>Confirmer</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modaleBackdrop);
+
+  const elTitreAuth = modaleBackdrop.querySelector("#mpTitreAuth");
+  const elSousTitreAuth = modaleBackdrop.querySelector("#mpSousTitreAuth");
+  const elListeComptes = modaleBackdrop.querySelector("#mpListeComptesAuth");
+  const elZoneConfirm = modaleBackdrop.querySelector("#mpZoneConfirmationAuth");
+  const elNomConfirm = modaleBackdrop.querySelector("#mpCompteConfirmeNom");
+  const btnAnnulerAuth = modaleBackdrop.querySelector("#mpAnnulerAuth");
+  const btnConfirmerAuth = modaleBackdrop.querySelector("#mpConfirmerAuth");
+
+  function fermerModaleAuth() {
+    modaleBackdrop.classList.remove("ouverte");
+    compteSelectionneTmp = null;
+    elZoneConfirm.style.display = "none";
+    btnConfirmerAuth.disabled = true;
+  }
+
+  btnAnnulerAuth.addEventListener("click", fermerModaleAuth);
+  modaleBackdrop.addEventListener("click", (e) => {
+    if (e.target === modaleBackdrop) fermerModaleAuth();
+  });
+
+  function ouvrirSelecteurComptes(fournisseur, comptesDisponibles) {
+    fournisseurCourant = fournisseur;
+    compteSelectionneTmp = null;
+    elZoneConfirm.style.display = "none";
+    btnConfirmerAuth.disabled = true;
+
+    elTitreAuth.textContent =
+      fournisseur === "Google"
+        ? "Choisir un compte Google"
+        : "Continuer avec Apple";
+    elSousTitreAuth.textContent =
+      fournisseur === "Google"
+        ? "Comptes détectés sur cet appareil — sélectionne celui à utiliser puis confirme :"
+        : "Identifiants Apple disponibles — sélectionne le compte puis confirme :";
+
+    elListeComptes.innerHTML = "";
+    comptesDisponibles.forEach((cpt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mp-item-compte";
+      btn.innerHTML = `
+        <span class="mp-compte-meta">
+          <strong>${cpt.nom}</strong>
+          <span class="mp-compte-email">${cpt.email}</span>
+        </span>
+        <span style="font-size:0.75rem;color:var(--accent-soft);">${cpt.fournisseur}</span>
+      `;
+      btn.addEventListener("click", () => {
+        elListeComptes.querySelectorAll(".mp-item-compte").forEach((b) => b.classList.remove("selectionne"));
+        btn.classList.add("selectionne");
+        compteSelectionneTmp = cpt;
+        elNomConfirm.textContent = `${cpt.nom} (${cpt.email})`;
+        elZoneConfirm.style.display = "block";
+        btnConfirmerAuth.disabled = false;
+      });
+      elListeComptes.appendChild(btn);
+    });
+
+    modaleBackdrop.classList.add("ouverte");
+  }
+
+  btnConfirmerAuth.addEventListener("click", () => {
+    if (!compteSelectionneTmp) return;
+    enregistrerCompteConnu(compteSelectionneTmp);
+    localStorage.setItem(CLE_COMPTE_ACTIF, JSON.stringify(compteSelectionneTmp));
+    fermerModaleAuth();
+    rendreBarreAuth();
+  });
+
+  function decoderJwtGoogle(credential) {
+    try {
+      const payload = JSON.parse(atob(credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      return {
+        nom: payload.name || payload.given_name || "Compte Google",
+        email: payload.email || "",
+        fournisseur: "Google"
+      };
+    } catch {
+      return { nom: "Compte Google", email: "", fournisseur: "Google" };
+    }
+  }
+
+  let gsiCharge = false;
+  function lancerConnexionGoogle() {
+    const comptesGoogle = chargerComptesConnus().filter((c) => c.fournisseur === "Google");
+
+    if (GOOGLE_CLIENT_ID && window.google && window.google.accounts && window.google.accounts.id) {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          if (response && response.credential) {
+            const compte = decoderJwtGoogle(response.credential);
+            enregistrerCompteConnu(compte);
+            localStorage.setItem(CLE_COMPTE_ACTIF, JSON.stringify(compte));
+            rendreBarreAuth();
+          }
+        }
+      });
+      window.google.accounts.id.prompt((notification) => {
+        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+          ouvrirSelecteurComptes("Google", comptesGoogle);
+        }
+      });
+      return;
+    }
+
+    if (GOOGLE_CLIENT_ID && !gsiCharge) {
+      gsiCharge = true;
+      const scriptGsi = document.createElement("script");
+      scriptGsi.src = "https://accounts.google.com/gsi/client";
+      scriptGsi.async = true;
+      scriptGsi.defer = true;
+      scriptGsi.onload = () => lancerConnexionGoogle();
+      scriptGsi.onerror = () => ouvrirSelecteurComptes("Google", comptesGoogle);
+      document.head.appendChild(scriptGsi);
+      return;
+    }
+
+    ouvrirSelecteurComptes("Google", comptesGoogle);
+  }
+
+  function lancerConnexionApple() {
+    const comptesApple = chargerComptesConnus().filter((c) => c.fournisseur === "Apple");
+    ouvrirSelecteurComptes("Apple", comptesApple.length ? comptesApple : comptesParDefaut);
+  }
+
+  const barreAuth = document.createElement("div");
+  barreAuth.className = "mp-barre-auth";
+
+  function rendreBarreAuth() {
+    barreAuth.innerHTML = "";
+    const actif = lireCompteActif();
+
+    if (actif) {
+      const badge = document.createElement("span");
+      badge.className = "mp-badge-utilisateur";
+      badge.textContent = `${actif.fournisseur} • ${actif.nom}`;
+
+      const btnChanger = document.createElement("button");
+      btnChanger.type = "button";
+      btnChanger.className = "bouton-secondaire mp-btn-oauth";
+      btnChanger.textContent = "Changer";
+      btnChanger.addEventListener("click", () => {
+        if (actif.fournisseur === "Apple") lancerConnexionApple();
+        else lancerConnexionGoogle();
+      });
+
+      const btnDeconnexion = document.createElement("button");
+      btnDeconnexion.type = "button";
+      btnDeconnexion.className = "bouton-secondaire mp-btn-oauth";
+      btnDeconnexion.textContent = "Déconnexion";
+      btnDeconnexion.addEventListener("click", () => {
+        localStorage.removeItem(CLE_COMPTE_ACTIF);
+        rendreBarreAuth();
+      });
+
+      barreAuth.appendChild(badge);
+      barreAuth.appendChild(btnChanger);
+      barreAuth.appendChild(btnDeconnexion);
+      return;
+    }
+
+    const btnGoogle = document.createElement("button");
+    btnGoogle.type = "button";
+    btnGoogle.className = "bouton-secondaire mp-btn-oauth";
+    btnGoogle.textContent = "Continuer avec Google";
+    btnGoogle.addEventListener("click", lancerConnexionGoogle);
+
+    const btnApple = document.createElement("button");
+    btnApple.type = "button";
+    btnApple.className = "bouton-secondaire mp-btn-oauth";
+    btnApple.textContent = "Continuer avec Apple";
+    btnApple.addEventListener("click", lancerConnexionApple);
+
+    barreAuth.appendChild(btnGoogle);
+    barreAuth.appendChild(btnApple);
+  }
+
+  const conteneurHeader =
+    document.querySelector("header nav, header .nav, header") || document.body;
+  if (conteneurHeader === document.body) {
+    document.body.prepend(barreAuth);
+  } else {
+    conteneurHeader.appendChild(barreAuth);
+  }
+  rendreBarreAuth();
+})();
+// --- Moteur d'optimisation et d'efficacité du planning ---
+(function initialiserMoteurEfficacitePlanning() {
+  if (typeof btnGenerer === "undefined" || !btnGenerer || typeof resultatPlanning === "undefined" || !resultatPlanning) {
+    return;
+  }
+
+  function analyserTypeMatiere(texte) {
+    const t = String(texte || "").toLowerCase();
+    return t.includes("exerc") || t.includes("calcul") || t.includes("pratiq") || t.includes("math") || t.includes("phys")
+      ? "pratique"
+      : "memo";
+  }
+
+  function optimiserCreneauxGeneres() {
+    const creneaux = Array.from(resultatPlanning.querySelectorAll(".creneau"));
+    if (!creneaux.length) return;
+
+    let dernierTypeTravail = null;
+    let minutesTravailConsecutives = 0;
+
+    creneaux.forEach((bloc) => {
+      const estPause = bloc.classList.contains("pause");
+      const estOccupe = bloc.classList.contains("occupe");
+
+      if (estOccupe) {
+        minutesTravailConsecutives = 0;
+        dernierTypeTravail = null;
+        bloc.dataset.efficacite = "Créneau indisponible respecté";
+        return;
+      }
+
+      if (estPause) {
+        const typePause = minutesTravailConsecutives >= 90 ? "Pause longue de récupération" : "Pause courte de respiration";
+        bloc.dataset.efficacite = typePause;
+        bloc.title = typePause;
+        minutesTravailConsecutives = 0;
+        return;
+      }
+
+      const texteBloc = bloc.textContent || "";
+      const typeBloc = analyserTypeMatiere(texteBloc);
+      const matchDuree = texteBloc.match(/(\d+)\s*min/i);
+      const dureeBloc = matchDuree ? Number(matchDuree[1]) : 45;
+
+      minutesTravailConsecutives += dureeBloc;
+
+      let note = "";
+      if (dernierTypeTravail && dernierTypeTravail !== typeBloc) {
+        note = "Alternance pratique / mémorisation";
+      } else if (typeBloc === "pratique" && dureeBloc <= 60) {
+        note = "Fenêtre d'effort calibrée";
+      } else {
+        note = "Bloc structuré";
+      }
+
+      dernierTypeTravail = typeBloc;
+      bloc.dataset.efficacite = note;
+      bloc.title = note;
+    });
+
+    // Ajoute un discret bandeau de synthèse de la logique appliquée
+    const existant = resultatPlanning.querySelector(".mp-synthese-efficacite");
+    if (existant) existant.remove();
+
+    const blocsTravail = creneaux.filter((c) => !c.classList.contains("pause") && !c.classList.contains("occupe"));
+    const pauses = creneaux.filter((c) => c.classList.contains("pause"));
+
+    if (blocsTravail.length > 0) {
+      const bandeau = document.createElement("div");
+      bandeau.className = "mp-synthese-efficacite";
+      bandeau.style.cssText =
+        "margin:8px 0 12px;padding:8px 12px;border-radius:10px;font-size:0.78rem;color:var(--text-muted);background:rgba(255,255,255,0.03);border:1px solid var(--border-color);";
+      bandeau.innerHTML =
+        `Logique active : <strong>${blocsTravail.length}</strong> bloc(s) d'étude et <strong>${pauses.length}</strong> pause(s) articulés avec alternance des types d'effort et repérage du prochain bloc.`;
+
+      const cible =
+        resultatPlanning.querySelector(".barre-filtre-creneaux") ||
+        resultatPlanning.querySelector(".progression-focus") ||
+        resultatPlanning.firstElementChild;
+
+      if (cible) {
+        cible.insertAdjacentElement("afterend", bandeau);
+      } else {
+        resultatPlanning.prepend(bandeau);
+      }
+    }
+  }
+
+  btnGenerer.addEventListener("click", () => {
+    setTimeout(optimiserCreneauxGeneres, 60);
+  });
+})();
+</script>
+</body>
+</html>
